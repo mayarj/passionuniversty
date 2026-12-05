@@ -97,6 +97,7 @@ import { Route as AuthenticatedCoursesIndexRouteImport } from './routes/_authent
 import { Route as AuthenticatedCoursesCourseIdRouteImport } from './routes/_authenticated/courses.$courseId'
 import { Route as AuthenticatedStudentsIndexRouteImport } from './routes/_authenticated/students.index'
 import { Route as AuthenticatedStudentsStudentIdRouteImport } from './routes/_authenticated/students.$studentId'
+import { Route as ApiIntakeFilesFileIdRouteImport } from './routes/api/intake-files.$fileId'
 import { Route as ApiRagSplatRouteImport } from './routes/api/rag.$'
 import { Route as DegreesMasterIndexRouteImport } from './routes/degrees.master.index'
 import { Route as DegreesMasterAcademicRouteImport } from './routes/degrees.master.academic'
@@ -600,6 +601,11 @@ const AuthenticatedStudentsStudentIdRoute =
     path: '/$studentId',
     getParentRoute: () => AuthenticatedStudentsRoute,
   } as any)
+const ApiIntakeFilesFileIdRoute = ApiIntakeFilesFileIdRouteImport.update({
+  id: '/api/intake-files/$fileId',
+  path: '/api/intake-files/$fileId',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiRagSplatRoute = ApiRagSplatRouteImport.update({
   id: '/api/rag/$',
   path: '/api/rag/$',
@@ -917,6 +923,7 @@ export interface FileRoutesByFullPath {
   '/assistant/$conversationId': typeof AuthenticatedAssistantConversationIdRoute
   '/courses/$courseId': typeof AuthenticatedCoursesCourseIdRoute
   '/students/$studentId': typeof AuthenticatedStudentsStudentIdRoute
+  '/api/intake-files/$fileId': typeof ApiIntakeFilesFileIdRoute
   '/api/rag/$': typeof ApiRagSplatRoute
   '/degrees/master/academic': typeof DegreesMasterAcademicRoute
   '/degrees/master/qualifying': typeof DegreesMasterQualifyingRoute
@@ -1042,6 +1049,7 @@ export interface FileRoutesByTo {
   '/assistant/$conversationId': typeof AuthenticatedAssistantConversationIdRoute
   '/courses/$courseId': typeof AuthenticatedCoursesCourseIdRoute
   '/students/$studentId': typeof AuthenticatedStudentsStudentIdRoute
+  '/api/intake-files/$fileId': typeof ApiIntakeFilesFileIdRoute
   '/api/rag/$': typeof ApiRagSplatRoute
   '/degrees/master/academic': typeof DegreesMasterAcademicRoute
   '/degrees/master/qualifying': typeof DegreesMasterQualifyingRoute
@@ -1175,6 +1183,7 @@ export interface FileRoutesById {
   '/_authenticated/assistant/$conversationId': typeof AuthenticatedAssistantConversationIdRoute
   '/_authenticated/courses/$courseId': typeof AuthenticatedCoursesCourseIdRoute
   '/_authenticated/students/$studentId': typeof AuthenticatedStudentsStudentIdRoute
+  '/api/intake-files/$fileId': typeof ApiIntakeFilesFileIdRoute
   '/api/rag/$': typeof ApiRagSplatRoute
   '/degrees/master/academic': typeof DegreesMasterAcademicRoute
   '/degrees/master/qualifying': typeof DegreesMasterQualifyingRoute
@@ -1308,6 +1317,7 @@ export interface FileRouteTypes {
     | '/assistant/$conversationId'
     | '/courses/$courseId'
     | '/students/$studentId'
+    | '/api/intake-files/$fileId'
     | '/api/rag/$'
     | '/degrees/master/academic'
     | '/degrees/master/qualifying'
@@ -1433,6 +1443,7 @@ export interface FileRouteTypes {
     | '/assistant/$conversationId'
     | '/courses/$courseId'
     | '/students/$studentId'
+    | '/api/intake-files/$fileId'
     | '/api/rag/$'
     | '/degrees/master/academic'
     | '/degrees/master/qualifying'
@@ -1565,6 +1576,7 @@ export interface FileRouteTypes {
     | '/_authenticated/assistant/$conversationId'
     | '/_authenticated/courses/$courseId'
     | '/_authenticated/students/$studentId'
+    | '/api/intake-files/$fileId'
     | '/api/rag/$'
     | '/degrees/master/academic'
     | '/degrees/master/qualifying'
@@ -1640,6 +1652,7 @@ export interface RootRouteChildren {
   DegreesPhdRoute: typeof DegreesPhdRouteWithChildren
   DegreesPreparatoryDiplomaRoute: typeof DegreesPreparatoryDiplomaRoute
   DegreesIndexRoute: typeof DegreesIndexRoute
+  ApiIntakeFilesFileIdRoute: typeof ApiIntakeFilesFileIdRoute
   ApiRagSplatRoute: typeof ApiRagSplatRoute
   ApiMobileV1AttendanceRoute: typeof ApiMobileV1AttendanceRoute
   ApiMobileV1CoursesRoute: typeof ApiMobileV1CoursesRouteWithChildren
@@ -2286,6 +2299,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedStudentsStudentIdRouteImport
       parentRoute: typeof AuthenticatedStudentsRoute
     }
+    '/api/intake-files/$fileId': {
+      id: '/api/intake-files/$fileId'
+      path: '/api/intake-files/$fileId'
+      fullPath: '/api/intake-files/$fileId'
+      preLoaderRoute: typeof ApiIntakeFilesFileIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/rag/$': {
       id: '/api/rag/$'
       path: '/api/rag/$'
@@ -2918,6 +2938,7 @@ const rootRouteChildren: RootRouteChildren = {
   DegreesPhdRoute: DegreesPhdRouteWithChildren,
   DegreesPreparatoryDiplomaRoute: DegreesPreparatoryDiplomaRoute,
   DegreesIndexRoute: DegreesIndexRoute,
+  ApiIntakeFilesFileIdRoute: ApiIntakeFilesFileIdRoute,
   ApiRagSplatRoute: ApiRagSplatRoute,
   ApiMobileV1AttendanceRoute: ApiMobileV1AttendanceRoute,
   ApiMobileV1CoursesRoute: ApiMobileV1CoursesRouteWithChildren,

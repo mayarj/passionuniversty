@@ -338,16 +338,7 @@ export async function courseMaterials(ctx: MobileCtx, courseId: string) {
   return (data ?? []).map((row: any) => mapMaterial(ctx.locale, row));
 }
 
-/**
- * A short-lived signed URL for one material file. Bytes are never proxied
- * through the Worker, so large attachments stay cheap and resumable.
- */
-export async function courseMaterialDownload(
-  ctx: MobileCtx,
-  courseId: string,
-  contentId: string,
-  expiresIn = 60,
-) {
+async function loadMaterialFile(ctx: MobileCtx, courseId: string, contentId: string) {
   await assertCourseAccess(ctx, courseId);
   const { data, error } = await ctx.supabase
     .from("course_content")
@@ -360,38 +351,69 @@ export async function courseMaterialDownload(
   const rawVideo = ((data as any).video_url as string | null) ?? null;
   const file = ((data as any).file_url as string | null) ?? (parseRef(rawVideo) ? rawVideo : null);
   if (!file) throw new MobileError("not_found", "this material has no file");
-
   const fileName = fileNameOf(file);
-  const base = {
-    id: data.id,
-    title: pick(ctx.locale, (data as any).title_ar, (data as any).title_en),
+  const contentType = contentTypeOf(fileName);
+  return {
+    data,
+    file,
     fileName,
-    contentType: contentTypeOf(fileName),
+    contentType,
+    inline: /^(video|audio)\//.test(contentType ?? ""),
   };
+}
 
-  const ref = parseRef(file);
-  if (!ref) return { ...base, kind: "external-url" as const, url: file, expiresIn: null };
-
-  // Media plays inline (the storage host answers HTTP Range requests, so the
-  // player can seek); documents get a download filename.
-  const inline = /^(video|audio)\//.test(base.contentType ?? "");
-  const { data: signed, error: signError } = await ctx.supabase.storage
-    .from(ref.bucket)
-    .createSignedUrl(ref.path, expiresIn, inline ? undefined : { download: fileName });
-  if (signError || !signed?.signedUrl) {
-    // A deleted/never-uploaded object is a missing file, not a refusal; the app
-    // shows different copy for each, so keep the two apart.
-    const detail = signError?.message ?? "";
-    if (/not found|404|no such/i.test(detail)) {
-      throw new MobileError("not_found", "the file is no longer stored");
-    }
-    throw new MobileError("forbidden", "file access refused");
-  }
+/**
+ * Describes one material file. Stored files are served by the app itself
+ * (`?stream=1` on the same endpoint, with the same bearer token), so course
+ * access is re-checked on every request and range request; no reusable
+ * storage link ever reaches the device.
+ */
+export async function courseMaterialDownload(
+  ctx: MobileCtx,
+  courseId: string,
+  contentId: string,
+  requestUrl: string,
+) {
+  const m = await loadMaterialFile(ctx, courseId, contentId);
+  const base = {
+    id: m.data.id,
+    title: pick(ctx.locale, (m.data as any).title_ar, (m.data as any).title_en),
+    fileName: m.fileName,
+    contentType: m.contentType,
+  };
+  const ref = parseRef(m.file);
+  if (!ref) return { ...base, kind: "external-url" as const, url: m.file, expiresIn: null };
+  const url = new URL(requestUrl);
+  url.search = "?stream=1";
   return {
     ...base,
-    kind: "signed-url" as const,
-    url: signed.signedUrl,
-    expiresIn,
-    streamable: inline,
+    kind: "app-stream" as const,
+    url: url.toString(),
+    requiresAuth: true,
+    expiresIn: null,
+    streamable: m.inline,
   };
+}
+
+/** Streams a stored material file after re-checking course access. */
+export async function courseMaterialStream(
+  ctx: MobileCtx,
+  courseId: string,
+  contentId: string,
+  request: Request,
+): Promise<Response> {
+  const m = await loadMaterialFile(ctx, courseId, contentId);
+  const ref = parseRef(m.file);
+  if (!ref) throw new MobileError("not_found", "this material is an external link");
+  const { streamStorageObject } = await import("@/lib/storage-stream.server");
+  // Signed with the caller's own client, so storage rules apply to this request too.
+  return streamStorageObject({
+    signer: ctx.supabase as never,
+    bucket: ref.bucket,
+    path: ref.path,
+    request,
+    fileName: m.fileName,
+    inline: m.inline,
+    contentType: m.contentType,
+  });
 }

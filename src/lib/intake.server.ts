@@ -216,7 +216,7 @@ export async function listInstructorApplications(ctx: Ctx, input: ListIntakeValu
   return { rows: data ?? [], total: count ?? 0 };
 }
 
-/** One application with signed, short-lived links to its documents. */
+/** One application with app-served links to its documents. */
 export async function getInstructorApplication(ctx: Ctx, input: GetIntakeValue) {
   const own = await ctx.supabase
     .from("instructor_applications")
@@ -233,41 +233,16 @@ export async function getInstructorApplication(ctx: Ctx, input: GetIntakeValue) 
     .order("created_at", { ascending: true });
   if (filesError) fail(ErrorCode.INTERNAL, filesError);
 
-  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-  const withLinks = await Promise.all(
-    (files ?? []).map(async (f) => {
-      // Defence in depth: even a legacy row is never signed unless it still
-      // points at an object owned by the applicant who submitted it.
-      const ownerId = own.data?.user_id;
-      if (ownerId) {
-        try {
-          assertOwnedStorageRef(f.storage_ref, ownerId);
-        } catch {
-          return {
-            id: f.id,
-            category: f.category,
-            originalFilename: f.original_filename,
-            mimeType: f.mime_type,
-            sizeBytes: f.size_bytes,
-            url: null,
-          };
-        }
-      }
-      // Stored values are `bucket::path` references, not bare object paths.
-      const sep = f.storage_ref.indexOf("::");
-      const bucket = sep < 0 ? "private-docs" : f.storage_ref.slice(0, sep);
-      const path = sep < 0 ? f.storage_ref : f.storage_ref.slice(sep + 2);
-      const { data: signed } = await supabaseAdmin.storage.from(bucket).createSignedUrl(path, 60);
-      return {
-        id: f.id,
-        category: f.category,
-        originalFilename: f.original_filename,
-        mimeType: f.mime_type,
-        sizeBytes: f.size_bytes,
-        url: signed?.signedUrl ?? null,
-      };
-    }),
-  );
+  // Documents open through `/api/intake-files/:id`, which re-checks access on
+  // every request; no signed storage link is handed to the browser.
+  const withLinks = (files ?? []).map((f) => ({
+    id: f.id,
+    category: f.category,
+    originalFilename: f.original_filename,
+    mimeType: f.mime_type,
+    sizeBytes: f.size_bytes,
+    url: `/api/intake-files/${f.id}`,
+  }));
 
   return { application: own.data, files: withLinks };
 }
@@ -373,4 +348,43 @@ export async function revealIntakeNationalId(ctx: Ctx, applicationId: string, pu
     sealed: row.national_id_enc,
   });
   return { nationalId: plain, masked: maskNationalId(row.national_id_last4) };
+}
+
+/**
+ * Streams one application document after re-checking, on this request, that
+ * the caller may read the row (reviewer or the applicant, via row rules) and
+ * that the object still belongs to the applicant who submitted it.
+ */
+export async function streamInstructorApplicationFile(ctx: Ctx, fileId: string, request: Request) {
+  const { data: file, error } = await ctx.supabase
+    .from("instructor_application_files")
+    .select("id,application_id,original_filename,mime_type,storage_ref")
+    .eq("id", fileId)
+    .maybeSingle();
+  if (error || !file) return new Response("Not found", { status: 404 });
+  const { data: app } = await ctx.supabase
+    .from("instructor_applications")
+    .select("user_id")
+    .eq("id", file.application_id)
+    .maybeSingle();
+  if (!app?.user_id) return new Response("Not found", { status: 404 });
+  try {
+    assertOwnedStorageRef(file.storage_ref, app.user_id);
+  } catch {
+    return new Response("Forbidden", { status: 403 });
+  }
+  const sep = file.storage_ref.indexOf("::");
+  const bucket = sep < 0 ? "private-docs" : file.storage_ref.slice(0, sep);
+  const path = sep < 0 ? file.storage_ref : file.storage_ref.slice(sep + 2);
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const { streamStorageObject } = await import("@/lib/storage-stream.server");
+  return streamStorageObject({
+    signer: supabaseAdmin as never,
+    bucket,
+    path,
+    request,
+    fileName: file.original_filename,
+    inline: true,
+    contentType: file.mime_type,
+  });
 }

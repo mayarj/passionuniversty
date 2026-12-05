@@ -82,20 +82,22 @@ Rules the app must follow:
     "title": "محاضرة الأسبوع الخامس",
     "fileName": "week5.pdf",
     "contentType": "application/pdf",
-    "kind": "signed-url",
-    "url": "https://…/storage/v1/object/sign/media/course/…/week5.pdf?token=…",
-    "expiresIn": 900
+    "kind": "app-stream",
+    "url": "https://www.piu-syr.education/api/mobile/v1/courses/…/materials/…/download?stream=1",
+    "requiresAuth": true,
+    "expiresIn": null,
+    "streamable": false
   }
 }
 ```
 
-- `kind: "signed-url"` — a temporary private link valid for `expiresIn` seconds
-  (15 minutes). Start the download immediately; if it fails, call this endpoint
-  again for a fresh link. Never persist the link, never log it, never share it.
+- `kind: "app-stream"` — fetch `url` with the same `Authorization: Bearer`
+  header (set it on the downloader / video player request headers). Access is
+  re-checked on every request, including each HTTP Range request while seeking,
+  so a student who loses access is refused immediately.
 - `kind: "external-url"` — a public link with `expiresIn: null`; open it
   directly.
-- File bytes never pass through the API, so large lecture files download at full
-  storage speed and can be resumed by the platform downloader.
+- Range requests are supported, so downloads can resume and videos can seek.
 - `not_found` means the file is no longer stored (or the material id is wrong);
   `forbidden` means the caller may not read it. The two are kept apart on
   purpose so the app can show the right copy.
@@ -117,7 +119,7 @@ Against the live preview with an enrolled student account:
 | --- | --- |
 | No token → JSON, not HTML | `401 {"ok":false,…}` |
 | Enrolled student lists materials | `200`, 4 lesson items in order |
-| Stored PDF download | `signed-url`, then `HTTP 200`, 69 bytes, `%PDF-1.4` |
+| Stored PDF download | `app-stream`, then `HTTP 200`, 69 bytes, `%PDF-1.4` |
 | Plain web link | `external-url`, `expiresIn: null` |
 | A course the student is not enrolled in | `forbidden` |
 | `Accept-Language: en` | English title returned |

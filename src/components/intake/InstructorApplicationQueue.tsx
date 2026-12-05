@@ -10,6 +10,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
 import { ExternalLink } from "lucide-react";
+import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -121,15 +122,14 @@ export function InstructorApplicationQueue() {
                             {f.originalFilename}
                           </span>
                           {f.url ? (
-                            <a
-                              href={f.url}
-                              target="_blank"
-                              rel="noreferrer"
+                            <button
+                              type="button"
+                              onClick={() => void openProtectedFile(f.url!, t("errors.generic"))}
                               className="inline-flex items-center gap-1 text-primary hover:underline"
                             >
                               {t("intake.review.view")}
                               <ExternalLink className="h-3.5 w-3.5" />
-                            </a>
+                            </button>
                           ) : null}
                         </li>
                       ))}
@@ -172,4 +172,21 @@ export function InstructorApplicationQueue() {
       </CardContent>
     </Card>
   );
+}
+
+/** Fetches a document with the reviewer's session and opens it locally. */
+async function openProtectedFile(url: string, errorMessage: string) {
+  const win = window.open("", "_blank");
+  const { data } = await supabase.auth.getSession();
+  const token = data.session?.access_token;
+  const res = token ? await fetch(url, { headers: { Authorization: `Bearer ${token}` } }) : null;
+  if (!res?.ok) {
+    win?.close();
+    toast.error(errorMessage);
+    return;
+  }
+  const blobUrl = URL.createObjectURL(await res.blob());
+  if (win) win.location.href = blobUrl;
+  else window.location.assign(blobUrl);
+  setTimeout(() => URL.revokeObjectURL(blobUrl), 60_000);
 }
