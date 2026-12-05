@@ -5,7 +5,8 @@ export const ProviderCode = z.enum(["shamcash"]);
 
 export const StartCheckoutInput = z.object({
   invoiceId: z.string().uuid(),
-  amount: z.coerce.number().positive().min(0.01).max(1_000_000_000),
+  /** Ignored: the server always charges the invoice's outstanding balance. */
+  amount: z.coerce.number().positive().max(1_000_000_000).optional(),
   /** Client-generated UUID v4 that makes a repeated "Pay" click a no-op. */
   idempotencyKey: z.string().uuid(),
   provider: ProviderCode.optional(),

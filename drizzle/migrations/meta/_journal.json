@@ -85,6 +85,13 @@
       "when": 1795885131938,
       "tag": "0011_lock_library_reservation_status",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1796475495592,
+      "tag": "0012_harden_mfa_admissions_review_media_allocation",
+      "breakpoints": true
     }
   ]
 }

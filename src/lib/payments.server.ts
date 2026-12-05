@@ -125,9 +125,8 @@ export async function startCheckout(
 
   const outstanding = outstandingOf(invoice);
   if (outstanding <= 0) return { ok: false as const, reason: "nothing_due" as const };
-  if (input.amount > outstanding + 0.005) {
-    return { ok: false as const, reason: "exceeds_outstanding" as const, outstanding };
-  }
+  // The charge is always the server-computed balance; any client amount is ignored.
+  const amount = Math.round(outstanding * 100) / 100;
 
   // One open checkout per invoice: a second live bill could be paid twice.
   const db = await admin();
@@ -154,7 +153,7 @@ export async function startCheckout(
       provider_code: providerCode,
       idempotency_key: input.idempotencyKey,
       provider_ref: reference,
-      amount: input.amount,
+      amount,
       currency,
       expires_at: expiresAt,
       created_by: ctx.userId,
@@ -170,7 +169,7 @@ export async function startCheckout(
   try {
     const checkout = await gateway.createCheckout({
       reference,
-      amount: input.amount,
+      amount,
       currency,
       note: `PIU ${invoice.invoice_number ?? invoice.id}`,
       callbackUrl: `${site}/api/public/payments/${providerCode}`,
