@@ -82,6 +82,21 @@ export function WidgetView({ widget }: { widget: Widget }) {
         </Panel>
       );
 
+    case "no_dashboard_scope":
+      return (
+        <Panel title={t("nav.dashboard")}>
+          <p className="text-sm text-muted-foreground">{t("dash.noDashboardScope")}</p>
+        </Panel>
+      );
+
+    case "desk_queue_summary":
+      return (
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <Stat label={t("dash.openRequests")} value={num(d.openRequests)} />
+          <Stat label={t("dash.overdue")} value={num(d.overdueRequests)} />
+        </div>
+      );
+
     case "student_identity":
       return (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">

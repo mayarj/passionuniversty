@@ -15,7 +15,7 @@ Under Development.
 | [40 — Content & learning](./40-content-learning-pipeline.md) | Course assembly, storage/signed URLs, exam attempt lifecycle, caching, progress-tracking gap |
 | [50 — RAG chatbot](./50-rag-chatbot.md) | Ownership split, gateway security, injection filter, ingestion, hallucination fallbacks |
 | [55 — Student services](./55-student-services.md) | Scholarships, library, alumni, surveys (anonymity + thresholds), offline reading |
-| [60 — Payments](./60-payments-frozen.md) | Under Development — excluded from study |
+| [60 — Payments](./60-payments-frozen.md) | Online checkout now live (see `docs/08-payments-shamcash.md`); chapter kept for history |
 | [70 — Observability](./70-observability-and-failure-modes.md) | Real signals vs. missing ones, SPOFs, partial-failure catalogue |
 | [80 — Privacy](./80-privacy-gdpr.md) | Personal-data inventory, GDPR/CCPA gaps, engineering rules |
 | [90 — Testing & QA](./90-testing-qa.md) | Coverage baseline, critical-path targets, integration strategy, RAG accuracy prompts |

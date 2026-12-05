@@ -144,12 +144,16 @@ export async function requestErasure(ctx: Ctx, note?: string) {
     fail(ErrorCode.INVALID_INPUT, "erasure_already_pending");
   }
 
-  const created = await createRequest(ctx, {
-    type: ERASURE_REQUEST_TYPE,
-    title: "Account erasure request",
-    description: note,
-    metadata: { kind: ERASURE_KIND },
-  });
+  const created = await createRequest(
+    ctx,
+    {
+      type: ERASURE_REQUEST_TYPE,
+      title: "Account erasure request",
+      description: note,
+      metadata: { kind: ERASURE_KIND },
+    },
+    { allowSystemMetadata: true },
+  );
 
   await audit(
     supabaseAdmin,
@@ -401,20 +405,23 @@ export async function executeErasure(ctx: Ctx, requestId: string) {
     }
   }
 
-  await step("request_mark_executed", () =>
-    admin
-      .from("requests")
-      .update({
-        metadata: {
-          ...((request!.metadata ?? {}) as Record<string, unknown>),
-          executed_at: new Date().toISOString(),
-          executed_by: ctx.userId,
-          retention: identifierDecision,
-          refused,
-        } as never,
-      })
-      .eq("id", requestId),
-  );
+  // Only stamp executed_at when every erasure step succeeded, so partial failures remain retryable.
+  if (failedSteps.length === 0) {
+    await step("request_mark_executed", () =>
+      admin
+        .from("requests")
+        .update({
+          metadata: {
+            ...((request!.metadata ?? {}) as Record<string, unknown>),
+            executed_at: new Date().toISOString(),
+            executed_by: ctx.userId,
+            retention: identifierDecision,
+            refused,
+          } as never,
+        })
+        .eq("id", requestId),
+    );
+  }
 
   await audit(
     admin,

@@ -9,7 +9,8 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { COLLEGE_SLUGS } from "@/lib/program-filters";
 
-const BASE_URL = "https://passionuniversty.lovable.app";
+/** Canonical public origin (audit M06): the custom domain, not the Lovable preview host. */
+export const SITE_URL = "https://www.piu-syr.education";
 
 interface SitemapEntry {
   path: string;
@@ -17,7 +18,7 @@ interface SitemapEntry {
   priority?: string;
 }
 
-const STATIC_ENTRIES: SitemapEntry[] = [
+export const STATIC_ENTRIES: SitemapEntry[] = [
   { path: "/", changefreq: "weekly", priority: "1.0" },
   { path: "/programs-info", changefreq: "weekly", priority: "0.9" },
   { path: "/apply", changefreq: "monthly", priority: "0.9" },
@@ -41,39 +42,44 @@ const STATIC_ENTRIES: SitemapEntry[] = [
   { path: "/terms", changefreq: "yearly", priority: "0.2" },
 ];
 
+/** Builds the sitemap document. Pure, so it is unit-tested directly. */
+export function buildSitemapXml(): string {
+  const entries: SitemapEntry[] = [
+    ...STATIC_ENTRIES,
+    // One entry per college detail page (/programs-info/$programId).
+    ...COLLEGE_SLUGS.map((slug) => ({
+      path: `/programs-info/${slug}`,
+      changefreq: "monthly" as const,
+      priority: "0.7",
+    })),
+  ];
+
+  const urls = entries.map((e) =>
+    [
+      `  <url>`,
+      `    <loc>${SITE_URL}${e.path}</loc>`,
+      e.changefreq ? `    <changefreq>${e.changefreq}</changefreq>` : null,
+      e.priority ? `    <priority>${e.priority}</priority>` : null,
+      `  </url>`,
+    ]
+      .filter(Boolean)
+      .join("\n"),
+  );
+
+  const xml = [
+    `<?xml version="1.0" encoding="UTF-8"?>`,
+    `<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">`,
+    ...urls,
+    `</urlset>`,
+  ].join("\n");
+  return xml;
+}
+
 export const Route = createFileRoute("/sitemap.xml")({
   server: {
     handlers: {
       GET: async () => {
-        const entries: SitemapEntry[] = [
-          ...STATIC_ENTRIES,
-          // One entry per college detail page (/programs-info/$programId).
-          ...COLLEGE_SLUGS.map((slug) => ({
-            path: `/programs-info/${slug}`,
-            changefreq: "monthly" as const,
-            priority: "0.7",
-          })),
-        ];
-
-        const urls = entries.map((e) =>
-          [
-            `  <url>`,
-            `    <loc>${BASE_URL}${e.path}</loc>`,
-            e.changefreq ? `    <changefreq>${e.changefreq}</changefreq>` : null,
-            e.priority ? `    <priority>${e.priority}</priority>` : null,
-            `  </url>`,
-          ]
-            .filter(Boolean)
-            .join("\n"),
-        );
-
-        const xml = [
-          `<?xml version="1.0" encoding="UTF-8"?>`,
-          `<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">`,
-          ...urls,
-          `</urlset>`,
-        ].join("\n");
-
+        const xml = buildSitemapXml();
         return new Response(xml, {
           headers: {
             "Content-Type": "application/xml",

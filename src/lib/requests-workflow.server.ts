@@ -122,6 +122,7 @@ async function audit(
 export async function createRequest(
   ctx: Ctx,
   input: { type: string; title: string; description?: string; metadata?: Record<string, unknown> },
+  options?: { allowSystemMetadata?: boolean },
 ) {
   const { supabaseAdmin: admin } = await import("@/integrations/supabase/client.server");
   const chain = await loadChain(admin, input.type);
@@ -135,6 +136,19 @@ export async function createRequest(
 
   const assignee = await firstAssignee(admin, first.approver_role);
 
+  const RESERVED_META_KEYS = new Set([
+    "kind",
+    "executed_at",
+    "erasure_request_id",
+    "auto_approved",
+    "system",
+  ]);
+  const safeMetadata = options?.allowSystemMetadata
+    ? (input.metadata ?? {})
+    : Object.fromEntries(
+        Object.entries(input.metadata ?? {}).filter(([k]) => !RESERVED_META_KEYS.has(k)),
+      );
+
   const { data: created, error } = await admin
     .from("requests")
     .insert({
@@ -145,7 +159,7 @@ export async function createRequest(
       current_stage: first.stage_key,
       title: input.title,
       description: input.description ?? null,
-      metadata: (input.metadata ?? {}) as never,
+      metadata: safeMetadata as never,
       assigned_to: assignee,
       due_at: dueDate(first.sla_days),
     })

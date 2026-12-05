@@ -132,8 +132,10 @@ Nothing new: a succeeded attempt creates a confirmed payment (`payment_method =
 
 ## 7. Testing (sandbox)
 
-The backend currently points at the ShamCash **staging** environment. On the sandbox
-payment page enter confirmation code **`000000`**. Use the test student account
+The production backend uses **live** ShamCash credentials, so real payments are charged
+there. End-to-end tests run against the ShamCash **staging** environment (the
+`SHAMCASH_TEST_*` credential set). On the staging payment page enter confirmation code
+**`000000`**. Use the test student account
 (`test.student@piu-syr.education`). Verified on 2026-10-08: invoice INV-2026-0004
 (675,000 SYP) → bill created → paid with `000000` → refresh returned `succeeded`,
 ShamCash transaction 3921473 recorded, invoice marked paid, one receipt generated.

@@ -275,6 +275,8 @@ function QuestionBankTab({ courseId }: { courseId: string }) {
                 <Button
                   size="icon"
                   variant="ghost"
+                  aria-label={t("common.delete")}
+                  disabled={del.isPending}
                   onClick={() => {
                     if (confirm(t("sis.confirmDelete"))) del.mutate(q.id);
                   }}
@@ -604,7 +606,7 @@ function ExamDialog({
           <Label>{t("sis.titleEn")}</Label>
           <Input value={titleEn} onChange={(e) => setTitleEn(e.target.value)} />
         </div>
-        <div className="grid grid-cols-3 gap-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
           <div>
             <Label>{t("exams.duration")}</Label>
             <Input

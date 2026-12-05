@@ -5,7 +5,22 @@ import { myStudentId } from "@/lib/mobile-domain.server";
 
 const SubmitBody = z.object({
   content: z.string().trim().max(20000).optional(),
-  fileUrl: z.string().trim().url().max(2000).optional(),
+  fileUrl: z
+    .string()
+    .trim()
+    .url()
+    .max(2000)
+    .refine(
+      (u) => {
+        try {
+          return new URL(u).protocol === "https:";
+        } catch {
+          return false;
+        }
+      },
+      { message: "fileUrl must use https" },
+    )
+    .optional(),
 });
 
 export const Route = createFileRoute("/api/mobile/v1/assignments/$assignmentId/submissions")({

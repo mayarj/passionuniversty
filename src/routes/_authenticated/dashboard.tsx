@@ -49,6 +49,8 @@ const FULL_WIDTH = new Set([
   "scope_summary",
   "no_student_record",
   "staff_ops_summary",
+  "desk_queue_summary",
+  "no_dashboard_scope",
 ]);
 
 const QUICK_ACTIONS: Record<
@@ -88,6 +90,20 @@ const QUICK_ACTIONS: Record<
     { to: "/analytics", key: "dash.actionAnalytics" },
     { to: "/courses", key: "dash.actionCourses" },
     { to: "/requests", key: "dash.actionQueue" },
+  ],
+  finance_staff: [
+    { to: "/requests", key: "dash.actionQueue" },
+    { to: "/fees", key: "dash.actionFees" },
+    { to: "/fees-exports", key: "dash.actionFeeExports" },
+  ],
+  exam_board: [
+    { to: "/requests", key: "dash.actionQueue" },
+    { to: "/exams", key: "dash.actionExams" },
+  ],
+  student_affairs: [
+    { to: "/requests", key: "dash.actionQueue" },
+    { to: "/admissions", key: "dash.actionAdmissions" },
+    { to: "/id-cards", key: "dash.actionIdCards" },
   ],
 };
 

@@ -14,7 +14,7 @@ raise before a compliance review.
 | Documents | Storage `private-docs`, `submissions`, `avatars`, `media` | high |
 | Academic record | `enrollments`, grades, `exam_attempts` + `answers`, `exam_violations`, attendance | high (education records) |
 | Behavioural/proctoring | `exam_violations`, `session_fingerprints` (UA hash, IP prefix) | high |
-| Finance | `invoices`, `payment_records`, balances (online gateway frozen) | high |
+| Finance | `invoices`, `payment_records`, balances (online ShamCash gateway live) | high |
 | Support/communications | `support_tickets(+messages)`, `messages`, `conversations`, `notifications`, `email_outbox` | medium/high |
 | Audit | `audit_log` metadata (may embed old/new field values) | high |
 | AI usage | `ai_usage` (user_id, prompt_chars) locally; **transcripts on the external RAG service** | high |
@@ -108,17 +108,25 @@ audit row and counts into the `security.denied` metric, where
    (Settings → Privacy & data) returns the caller's bundle across the
    `EXPORT_SECTIONS` tables in `src/lib/gdpr.ts`, read as the caller under RLS,
    rate-limited (`gdpr.export`) and audited (`gdpr.export`).
-3. **No retention schedule enforcement.** The schedule below is agreed policy;
-   pruning jobs are not deployed yet.
-3. **No retention schedule.** `rate_limit_events`, `session_fingerprints`,
-   `audit_log`, `email_outbox`, `notifications` grow without pruning rules.
+3. ~~**No retention schedule enforcement.**~~ **Implemented.** The daily
+   `retention_prune` job (`/api/public/ops/cron?tick=daily`, `job_leases`
+   protected, recorded in `job_runs`) prunes `rate_limit_events` (30d),
+   `session_fingerprints` (90d), `notifications` (12mo) and `email_outbox`
+   (12mo) through `ops_prune_table`. Rows of a subject under an active legal
+   hold are kept, and queued email is never pruned. `audit_log` (7yr) has no
+   pruning job yet. Confirm the scheduler is live by checking `job_runs` for
+   recent `retention_prune` rows.
 4. **Chat transcripts live outside this system.** The app cannot enumerate or
    delete them; the RAG service owner must document retention, and a processor
    agreement is needed.
-5. **National IDs are stored in plaintext columns.** Protected by RLS and
-   tampering triggers, but not encrypted at the application level and not
-   tokenised. `national_id_registry` exists specifically to check uniqueness
-   platform-wide — confirm it stores what is minimally necessary.
+5. ~~**National IDs are stored in plaintext columns.**~~ **Resolved.** National
+   IDs are encrypted at the application layer (AES-256-GCM, bound to the row,
+   versioned keys; see `src/lib/national-id.server.ts`), and the plaintext
+   column was dropped in Phase 1.7. Uniqueness uses a keyed HMAC in
+   `national_id_registry`, and every read is logged in
+   `national_id_access_log`. The mobile API exposes only `nationalIdOnFile`.
+   The public `/privacy` page's "encrypted in transit and at rest" statement
+   matches these controls.
 6. **`audit_log.metadata` may contain personal values** (e.g. old/new name and
    email in profile-change decisions). Access is restricted; identifier-class
    values are now redacted at write time (see "Audit payload redaction"), but a

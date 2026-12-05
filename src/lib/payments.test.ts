@@ -2,9 +2,13 @@ import { describe, expect, it } from "vitest";
 import {
   isFreshTimestamp,
   isReusable,
+  isSafeCheckoutUrl,
+  isShamCashRefundStatusId,
   mapGatewayStatus,
+  mapShamCashStatusId,
   outstandingOf,
   providerRefFor,
+  shamCashCurrencyCode,
   signaturePayload,
 } from "@/lib/payments";
 
@@ -34,11 +38,39 @@ describe("isReusable", () => {
 
   it("re-uses a pending attempt that has not timed out", () => {
     expect(isReusable({ status: "pending", expires_at: future })).toBe(true);
+    expect(
+      isReusable({ status: "pending", expires_at: future, checkout_url: "https://pay.example/1" }),
+    ).toBe(true);
   });
 
-  it("does not re-use an expired or settled attempt", () => {
+  it("does not re-use an expired, settled, or uninitialized attempt", () => {
     expect(isReusable({ status: "pending", expires_at: past })).toBe(false);
     expect(isReusable({ status: "succeeded", expires_at: future })).toBe(false);
+    expect(isReusable({ status: "pending", expires_at: future, checkout_url: null })).toBe(false);
+  });
+});
+
+describe("ShamCash status, currency and URL helpers", () => {
+  it("maps only status 4 to succeeded and routes refund statuses (2, 5) to review", () => {
+    expect(mapShamCashStatusId(4)).toBe("succeeded");
+    expect(mapShamCashStatusId(3)).toBe("expired");
+    expect(mapShamCashStatusId(2)).toBeNull();
+    expect(mapShamCashStatusId(5)).toBeNull();
+    expect(isShamCashRefundStatusId(2)).toBe(true);
+    expect(isShamCashRefundStatusId(5)).toBe(true);
+    expect(isShamCashRefundStatusId(4)).toBe(false);
+  });
+
+  it("decodes ShamCash currency IDs accurately", () => {
+    expect(shamCashCurrencyCode(1)).toBe("USD");
+    expect(shamCashCurrencyCode(2)).toBe("SYP");
+    expect(shamCashCurrencyCode(99)).toBeNull();
+  });
+
+  it("enforces https and optional hostname allowlist on checkout URLs", () => {
+    expect(isSafeCheckoutUrl("https://pay.shamcash.sy/bill/1", "pay.shamcash.sy")).toBe(true);
+    expect(isSafeCheckoutUrl("https://evil.example/bill/1", "pay.shamcash.sy")).toBe(false);
+    expect(isSafeCheckoutUrl("http://pay.shamcash.sy/bill/1", "pay.shamcash.sy")).toBe(false);
   });
 });
 

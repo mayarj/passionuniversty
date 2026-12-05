@@ -107,7 +107,7 @@ course-specific grounding is safe to build.
 ## Exit criteria (the "onboarded" bar)
 
 1. You can draw the four-tier architecture and name what is *not* in it (no Redis,
-   no Kafka, no APM, no CDN video, no OAuth, payments frozen).
+   no Kafka, no APM, no CDN video, no OAuth; online payments are live behind a flag).
 2. You can explain why the protected layout is a client gate.
 3. You can state the two enrollment insert paths and the reason for each.
 4. You can name three ways an authorization mistake manifests, and the query that

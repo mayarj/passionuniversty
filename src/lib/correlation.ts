@@ -15,6 +15,16 @@ export function newCorrelationId(): string {
     : `cid-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
+/**
+ * Accepts a caller-supplied correlation id only when it is a short, plain
+ * token; anything else is replaced with a fresh id. The value lands in
+ * logs, `job_runs` and `audit_log`, so it must not be an arbitrary string.
+ */
+export function sanitizeCorrelationId(raw: string | null | undefined, fallback?: string): string {
+  const id = (raw ?? "").trim();
+  return /^[A-Za-z0-9._:-]{1,128}$/.test(id) ? id : (fallback ?? newCorrelationId());
+}
+
 /** Remembers the most recent id so error boundaries can display it. */
 export function rememberCorrelationId(id: string): void {
   try {
@@ -45,7 +55,7 @@ export const correlationMiddleware = createMiddleware({ type: "function" })
   })
   .server(async ({ next }) => {
     const request = getRequest();
-    const id = request.headers.get("x-correlation-id") ?? newCorrelationId();
+    const id = sanitizeCorrelationId(request.headers.get("x-correlation-id"));
     const route = new URL(request.url).pathname;
     const started = Date.now();
     // Imported lazily: this module is registered from src/start.ts, which is

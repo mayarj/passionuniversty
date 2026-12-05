@@ -27,7 +27,7 @@ export async function findParticipantByEmail(
   rawEmail: string,
 ): Promise<ChatParticipant | null> {
   const email = rawEmail.trim().toLowerCase();
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 320) {
+  if (!/^[^\s@%_\\]+@[^\s@%_\\]+\.[^\s@%_\\]+$/.test(email) || email.length > 320) {
     fail(ErrorCode.INVALID_INPUT, "not an email address");
   }
   await enforceRateLimit(RATE_RULES.chatLookup, ctx.userId, { userId: ctx.userId });
@@ -36,7 +36,7 @@ export async function findParticipantByEmail(
   const { data, error } = await supabaseAdmin
     .from("profiles")
     .select("id, full_name_ar, full_name_en, email")
-    .ilike("email", email)
+    .eq("email", email)
     .limit(1)
     .maybeSingle();
   if (error) fail(ErrorCode.INTERNAL, error);

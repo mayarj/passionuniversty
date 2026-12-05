@@ -1,4 +1,12 @@
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from "react";
 import type { Session, User } from "@supabase/supabase-js";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -13,6 +21,7 @@ interface AuthContextValue {
   session: Session | null;
   loading: boolean;
   roles: AppRole[];
+  rolesLoading: boolean;
   /** guest = awaiting approval, rejected = declined, approved = provisioned. */
   accountStatus: AccountStatus | null;
   /** Department of a generic `staff` account, when set. */
@@ -57,24 +66,31 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setAal({ current: data?.currentLevel ?? null, next: data?.nextLevel ?? null });
   }, []);
 
+  const sessionUserId = session?.user?.id ?? null;
+
   useEffect(() => {
-    if (!session) {
+    if (!sessionUserId) {
       setAal({ current: null, next: null });
       return;
     }
-    void readAal();
-  }, [session, readAal]);
+    let cancelled = false;
+    void supabase.auth.mfa.getAuthenticatorAssuranceLevel().then(({ data }) => {
+      if (!cancelled) {
+        setAal({ current: data?.currentLevel ?? null, next: data?.nextLevel ?? null });
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [sessionUserId]);
 
   const user = session?.user ?? null;
 
-  const { data: roles = [] } = useQuery({
+  const { data: roles = [], isPending: rolesPending } = useQuery({
     queryKey: ["user_roles", user?.id],
     enabled: !!user,
-    // Roles rarely change during a session; only refetch on auth events
-    // (SIGNED_IN / SIGNED_OUT / USER_UPDATED handled in __root AuthStateSync).
-    staleTime: Infinity,
-    gcTime: Infinity,
-    refetchOnMount: false,
+    staleTime: 60_000,
+    gcTime: 10 * 60_000,
     refetchOnWindowFocus: false,
     queryFn: async (): Promise<AppRole[]> => {
       const { data, error } = await supabase
@@ -101,35 +117,49 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     },
   });
 
-  const hasRole = (r: AppRole) => roles.includes(r);
-  const hasAnyRole = (rs: AppRole[]) => rs.some((r) => roles.includes(r));
+  const hasRole = useCallback((r: AppRole) => roles.includes(r), [roles]);
+  const hasAnyRole = useCallback((rs: AppRole[]) => rs.some((r) => roles.includes(r)), [roles]);
 
-  async function signOut() {
+  const signOut = useCallback(async () => {
     await supabase.auth.signOut();
-  }
+  }, []);
 
-  return (
-    <AuthContext.Provider
-      value={{
-        user,
-        session,
-        loading,
-        roles,
-        accountStatus: account?.account_status ?? null,
-        department: account?.department ?? null,
-        requestedRole: account?.requested_role ?? null,
-        accountLoading: !!user && accountPending,
-        hasRole,
-        hasAnyRole,
-        signOut,
-        mfaChallengeRequired: aal.next === "aal2" && aal.current !== "aal2",
-        mfaSatisfied: aal.current === "aal2",
-        refreshMfaState: readAal,
-      }}
-    >
-      {children}
-    </AuthContext.Provider>
+  const value = useMemo<AuthContextValue>(
+    () => ({
+      user,
+      session,
+      loading,
+      roles,
+      rolesLoading: !!user && rolesPending,
+      accountStatus: account?.account_status ?? null,
+      department: account?.department ?? null,
+      requestedRole: account?.requested_role ?? null,
+      accountLoading: !!user && accountPending,
+      hasRole,
+      hasAnyRole,
+      signOut,
+      mfaChallengeRequired: aal.next === "aal2" && aal.current !== "aal2",
+      mfaSatisfied: aal.current === "aal2",
+      refreshMfaState: readAal,
+    }),
+    [
+      user,
+      session,
+      loading,
+      roles,
+      rolesPending,
+      account,
+      accountPending,
+      hasRole,
+      hasAnyRole,
+      signOut,
+      aal.next,
+      aal.current,
+      readAal,
+    ],
   );
+
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 
 export function useAuth() {

@@ -89,7 +89,7 @@ and re-check authorisation server-side.
 | `requests-workflow.functions.ts` | Request creation, stage decisions, FSM-safe transitions |
 | `support.functions.ts` | Tickets, threaded replies, internal notes, triage |
 | `fees.functions.ts` | Catalogue, invoices, lines, payments, balances |
-| `payments.functions.ts` | Online checkout, attempts, cancel, reconcile, sandbox, webhook log — **all frozen** |
+| `payments.functions.ts` | Online checkout, attempts, cancel, reconcile, sandbox, webhook log — **live behind `onlinePayments`** |
 | `timetable.functions.ts` | Conflict-checked scheduling, weekly grids |
 | `calendar.functions.ts` | Merged personal calendar feed |
 | `cms-blocks.functions.ts` | Block document read/write with sanitisation |
@@ -102,7 +102,7 @@ and re-check authorisation server-side.
 | `locale.functions.ts` | SSR locale resolution |
 | `seed-demo.functions.ts` | Demo data helpers (non-production use) |
 
-## 5.4 Payment functions (frozen)
+## 5.4 Payment functions (live behind `onlinePayments`)
 
 All six begin with `assertEnabled()`, which throws `ErrorCode.FORBIDDEN` while
 `FEATURE_FLAGS.onlinePayments` is `false`. Contracts are preserved for resume:
@@ -121,8 +121,9 @@ Domain errors: `not_found`, `invoice_not_payable`, `exceeds_outstanding`,
 
 ## 5.5 HTTP route: `POST /api/public/payments/shamcash`
 
-**Currently frozen — answers `503 {"ok":false,"error":"provider_disabled"}`
-before touching the database or the secret.**
+**Live while `FEATURE_FLAGS.onlinePayments` is `true` (current setting). With
+the flag off it answers `503 {"ok":false,"error":"provider_disabled"}` before
+touching the database or the secret.**
 
 Request headers when live:
 

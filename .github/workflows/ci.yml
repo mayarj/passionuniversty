@@ -10,6 +10,9 @@ env:
   # Run every JavaScript action on Node 24 (Node 20 is deprecated on runners).
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
 
+permissions:
+  contents: read
+
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
@@ -18,12 +21,13 @@ jobs:
   verify:
     name: Lint, typecheck, unit tests, build
     runs-on: ubuntu-24.04
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
 
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: latest
+          bun-version: "1.2.14"
 
       - name: Install dependencies
         run: bun install --frozen-lockfile
@@ -47,38 +51,46 @@ jobs:
   db-authz:
     name: Database access rules (RLS)
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     needs: verify
+    # Only run live RLS tests when a dedicated staging Supabase URL is configured,
+    # avoiding accidental mutations or load against production on every push.
+    if: ${{ vars.DB_AUTHZ_SUPABASE_URL != '' }}
     steps:
       - uses: actions/checkout@v5
 
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: latest
+          bun-version: "1.2.14"
 
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
-      # Asserts against the real database what anon may and may not reach, so a
-      # policy or GRANT regression fails CI instead of surfacing as an empty
-      # page for users. The authenticated half of the suite skips unless the
-      # optional student credentials are configured.
+      # Asserts against the staging database what anon and authenticated roles may
+      # and may not reach, so a policy or GRANT regression fails CI instead of
+      # surfacing as an empty page for users.
       - name: RLS policy suite
         run: bunx vitest run src/lib/db-authz.live.test.ts
         env:
           RUN_DB_AUTHZ: "1"
+          SUPABASE_URL: ${{ vars.DB_AUTHZ_SUPABASE_URL }}
+          VITE_SUPABASE_URL: ${{ vars.DB_AUTHZ_SUPABASE_URL }}
+          SUPABASE_PUBLISHABLE_KEY: ${{ vars.DB_AUTHZ_SUPABASE_PUBLISHABLE_KEY }}
+          VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.DB_AUTHZ_SUPABASE_PUBLISHABLE_KEY }}
           DB_AUTHZ_STUDENT_EMAIL: ${{ secrets.DB_AUTHZ_STUDENT_EMAIL }}
           DB_AUTHZ_STUDENT_PASSWORD: ${{ secrets.DB_AUTHZ_STUDENT_PASSWORD }}
 
   e2e:
     name: End-to-end (Playwright)
     runs-on: ubuntu-24.04
+    timeout-minutes: 20
     needs: verify
     steps:
       - uses: actions/checkout@v5
 
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: latest
+          bun-version: "1.2.14"
 
       - name: Install dependencies
         run: bun install --frozen-lockfile

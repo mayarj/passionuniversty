@@ -305,6 +305,23 @@ export async function transcriptPdf(
   input: { studentId: string; transcriptId?: string },
 ): Promise<{ filename: string; base64: string }> {
   const { supabaseAdmin: admin } = await import("@/integrations/supabase/client.server");
+  const { data: studentOwner } = await admin
+    .from("students")
+    .select("user_id")
+    .eq("id", input.studentId)
+    .maybeSingle();
+  if (!studentOwner) throw new Error("NOT_FOUND");
+  if (studentOwner.user_id !== ctx.userId) {
+    const { data: roleRows } = await admin
+      .from("user_roles")
+      .select("role")
+      .eq("user_id", ctx.userId);
+    const roles = (roleRows ?? []).map((r: { role: string }) => r.role);
+    const allowed = ["super_admin", "admin", "staff", "registrar", "dean", "exam_board"];
+    if (!roles.some((r: string) => allowed.includes(r))) {
+      throw new Error("FORBIDDEN");
+    }
+  }
   const snap = await transcriptSnapshot(admin, input.studentId, input.transcriptId);
 
   const doc = await newDoc(`Transcript ${snap.student_number}`);

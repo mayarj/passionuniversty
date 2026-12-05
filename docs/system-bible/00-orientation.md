@@ -6,7 +6,7 @@
 
 One deployed web application for Passion International University: student
 information system (SIS), learning management (LMS), online exams, service
-requests, admissions/intake, finance (invoices — online checkout frozen), a
+requests, admissions/intake, finance (invoices — online ShamCash checkout live), a
 bilingual public website with CMS, and an AI assistant grounded in an external
 retrieval service.
 
@@ -28,7 +28,7 @@ Tier 2  Worker (SSR + createServerFn RPC + api routes)
 Tier 3  Postgres (RLS policies, SECURITY DEFINER helpers in `private`, triggers)
         └─ the actual authorization and invariant layer
 Tier 4  External (Auth, Storage buckets, email outbox, Python RAG service,
-        frozen payment gateway)
+        ShamCash payment gateway, live)
 ```
 
 Rule of thumb: **UI checks are cosmetic, Worker checks are the contract,
@@ -43,7 +43,7 @@ src/
     index.tsx, about.tsx … public, SSR on
     _authenticated/       every signed-in surface (33 pages)
     api/rag.$.ts          RAG gateway (only non-payment HTTP route)
-    api/public/payments/  ShamCash webhook (frozen)
+    api/public/payments/  ShamCash webhook (live, flagged)
   lib/
     *.schemas.ts          Zod, isomorphic (browser + Worker share the rules)
     *.server.ts           server-only logic; may import client.server

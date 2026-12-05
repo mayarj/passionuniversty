@@ -248,7 +248,7 @@ html:has(.public-surface) {
   --sidebar: oklch(0.18 0.03 260);
   --sidebar-foreground: oklch(0.97 0.005 240);
   --sidebar-primary: oklch(0.62 0.22 25);
-  --sidebar-primary-foreground: oklch(0.99 0 0);
+  --sidebar-primary-foreground: oklch(0.15 0.02 260);
   --sidebar-accent: oklch(0.25 0.03 260);
   --sidebar-accent-foreground: oklch(0.97 0.005 240);
   --sidebar-border: oklch(1 0 0 / 10%);

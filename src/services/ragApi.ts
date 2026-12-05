@@ -184,46 +184,79 @@ function uploadDocument({
   signal,
 }: UploadDocumentOptions): Promise<RagDocument> {
   return new Promise<RagDocument>((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(new RagApiError("aborted", "Upload cancelled"));
+      return;
+    }
     void (async () => {
-      const form = new FormData();
-      form.append("file", file);
-      if (title) form.append("title", title);
-      if (tags?.length) form.append("tags", tags.join(","));
+      let xhr: XMLHttpRequest | null = null;
+      const onAbort = () => xhr?.abort();
+      const cleanup = () => signal?.removeEventListener("abort", onAbort);
+      try {
+        const form = new FormData();
+        form.append("file", file);
+        if (title) form.append("title", title);
+        if (tags?.length) form.append("tags", tags.join(","));
 
-      // XHR rather than fetch: it is the only browser API that reports upload progress.
-      const xhr = new XMLHttpRequest();
-      xhr.open("POST", url("/knowledge-base/documents"));
-      const headers = await authHeaders();
-      for (const [k, v] of Object.entries(headers)) xhr.setRequestHeader(k, v);
-      xhr.upload.onprogress = (e) => {
-        if (e.lengthComputable) onProgress?.(Math.round((e.loaded / e.total) * 100));
-      };
-      xhr.onerror = () => reject(new RagApiError("network_error", "Upload failed"));
-      xhr.onabort = () => reject(new RagApiError("aborted", "Upload cancelled"));
-      xhr.onload = () => {
-        if (xhr.status >= 200 && xhr.status < 300) {
-          try {
-            resolve(JSON.parse(xhr.responseText) as RagDocument);
-          } catch {
-            reject(new RagApiError("bad_response", "Malformed upload response", xhr.status));
-          }
+        const headers = await authHeaders();
+        if (signal?.aborted) {
+          reject(new RagApiError("aborted", "Upload cancelled"));
           return;
         }
-        let code = `http_${xhr.status}`;
-        let message = "Upload failed";
-        try {
-          const body = JSON.parse(xhr.responseText) as {
-            error?: { code?: string; message?: string };
-          };
-          code = body?.error?.code ?? code;
-          message = body?.error?.message ?? message;
-        } catch {
-          /* non-JSON error body */
-        }
-        reject(new RagApiError(code, message, xhr.status));
-      };
-      signal?.addEventListener("abort", () => xhr.abort());
-      xhr.send(form);
+
+        // XHR rather than fetch: it is the only browser API that reports upload progress.
+        xhr = new XMLHttpRequest();
+        xhr.timeout = 60_000;
+        xhr.open("POST", url("/knowledge-base/documents"));
+        for (const [k, v] of Object.entries(headers)) xhr.setRequestHeader(k, v);
+        xhr.upload.onprogress = (e) => {
+          if (e.lengthComputable) onProgress?.(Math.round((e.loaded / e.total) * 100));
+        };
+        xhr.onerror = () => {
+          cleanup();
+          reject(new RagApiError("network_error", "Upload failed"));
+        };
+        xhr.ontimeout = () => {
+          cleanup();
+          reject(new RagApiError("timeout", "Upload timed out"));
+        };
+        xhr.onabort = () => {
+          cleanup();
+          reject(new RagApiError("aborted", "Upload cancelled"));
+        };
+        xhr.onload = () => {
+          cleanup();
+          if (xhr!.status >= 200 && xhr!.status < 300) {
+            try {
+              resolve(JSON.parse(xhr!.responseText) as RagDocument);
+            } catch {
+              reject(new RagApiError("bad_response", "Malformed upload response", xhr!.status));
+            }
+            return;
+          }
+          let code = `http_${xhr!.status}`;
+          let message = "Upload failed";
+          try {
+            const body = JSON.parse(xhr!.responseText) as {
+              error?: { code?: string; message?: string };
+            };
+            code = body?.error?.code ?? code;
+            message = body?.error?.message ?? message;
+          } catch {
+            /* non-JSON error body */
+          }
+          reject(new RagApiError(code, message, xhr!.status));
+        };
+        signal?.addEventListener("abort", onAbort, { once: true });
+        xhr.send(form);
+      } catch (err) {
+        cleanup();
+        reject(
+          err instanceof RagApiError
+            ? err
+            : new RagApiError("upload_error", err instanceof Error ? err.message : "Upload failed"),
+        );
+      }
     })();
   });
 }

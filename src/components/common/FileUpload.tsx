@@ -142,13 +142,22 @@ export function FileLink({
   });
 
   if (!value) return null;
-  const href = data ?? (isStorageRef(value) ? undefined : value);
+  const rawHref = data ?? (isStorageRef(value) ? undefined : value);
+  const href = (() => {
+    if (!rawHref) return undefined;
+    try {
+      const p = new URL(rawHref, "https://www.piu-syr.education").protocol;
+      return p === "https:" || p === "http:" || p === "blob:" ? rawHref : undefined;
+    } catch {
+      return undefined;
+    }
+  })();
 
   return (
     <a
       href={href}
       target="_blank"
-      rel="noreferrer"
+      rel="noopener noreferrer"
       className={
         compact
           ? "text-muted-foreground hover:text-primary"

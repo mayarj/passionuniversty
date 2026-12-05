@@ -24,9 +24,12 @@ type Ctx = { supabase: any; userId: string; correlationId?: string | null };
 
 const PER_GROUP = 5;
 
-/** Escapes the PostgREST `or()` filter separators so a query can't break out. */
+/** Escapes PostgREST `or()` separators and ILIKE wildcards so a query can't break out or scan whole tables. */
 function safe(term: string) {
-  return term.replace(/[,()*\\]/g, " ").trim();
+  return term
+    .slice(0, 100)
+    .replace(/[,()*\\."%_]/g, " ")
+    .trim();
 }
 
 function ilikeAny(columns: string[], term: string) {

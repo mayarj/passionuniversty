@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://passionuniversty.lovable.app/sitemap.xml
+Sitemap: https://www.piu-syr.education/sitemap.xml

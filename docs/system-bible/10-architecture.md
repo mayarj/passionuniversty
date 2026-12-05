@@ -16,8 +16,9 @@
         │  • SSR of public routes     │──▶│  Postgres + RLS + triggers   │
         │  • createServerFn handlers  │   │  Auth (JWT, TOTP/AAL2)       │
         │  • /api/rag/*  (gateway)    │   │  Storage: media, private-docs│
-        │  • /api/public/payments/*   │   │           avatars, submissions│
-        │    (FROZEN)                 │   └──────────────────────────────┘
+        │  • /api/public/payments/*   │   │   avatars, submissions,      │
+        │    (live, flagged)          │   │  applicant-docs, app-releases│
+        │                             │   └──────────────────────────────┘
         └──────────┬──────────────────┘
                    │ X-RAG-Service-Token, X-Actor-Id
                    ▼

@@ -41,6 +41,7 @@ export const MpaPayloads = {
   }),
   "grades.release_final": z.object({
     courseId: z.string().uuid(),
+    termId: z.string().uuid().optional(),
     released: z.boolean(),
   }),
   "invoice.cancel": z.object({

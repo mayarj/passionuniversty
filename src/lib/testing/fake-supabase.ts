@@ -48,15 +48,17 @@ function matches(row: any, filters: Filter[]): boolean {
         return new RegExp(`^${pattern}$`, f.op === "ilike" ? "i" : "").test(String(actual ?? ""));
       }
       default:
-        return true;
+        throw new Error(`fake-supabase: unsupported filter op "${String(f.op)}"`);
     }
   });
 }
 
 class Query implements PromiseLike<{ data: any; error: any; count?: number }> {
   private filters: Filter[] = [];
-  private mode: "select" | "insert" | "update" | "delete" = "select";
+  private mode: "select" | "insert" | "upsert" | "update" | "delete" = "select";
   private payload: any = null;
+  private conflictCols: string[] = [];
+  private rangeStart: number = 0;
   private limitCount: number | null = null;
   private orderBy: { column: string; ascending: boolean } | null = null;
 
@@ -84,8 +86,16 @@ class Query implements PromiseLike<{ data: any; error: any; count?: number }> {
     this.payload = payload;
     return this;
   }
-  upsert(payload: any) {
-    return this.insert(payload);
+  upsert(payload: any, opts?: { onConflict?: string }) {
+    this.mode = "upsert";
+    this.payload = payload;
+    this.conflictCols = opts?.onConflict
+      ? opts.onConflict
+          .split(",")
+          .map((c) => c.trim())
+          .filter(Boolean)
+      : ["id"];
+    return this;
   }
   delete() {
     this.mode = "delete";
@@ -131,7 +141,8 @@ class Query implements PromiseLike<{ data: any; error: any; count?: number }> {
     return this;
   }
   range(from: number, to: number) {
-    this.limitCount = to - from + 1;
+    this.rangeStart = Math.max(0, from);
+    this.limitCount = Math.max(0, to - from + 1);
     return this;
   }
 
@@ -145,6 +156,28 @@ class Query implements PromiseLike<{ data: any; error: any; count?: number }> {
       }));
       this.rows.push(...created);
       return { data: created, error: null, count: created.length };
+    }
+    if (this.mode === "upsert") {
+      const list = Array.isArray(this.payload) ? this.payload : [this.payload];
+      const out: any[] = [];
+      for (const item of list) {
+        const existing = this.rows.find((row) =>
+          this.conflictCols.every((col) => item[col] !== undefined && row[col] === item[col]),
+        );
+        if (existing) {
+          Object.assign(existing, item);
+          out.push(existing);
+        } else {
+          const created = {
+            id: item.id ?? nextId(),
+            created_at: new Date().toISOString(),
+            ...item,
+          };
+          this.rows.push(created);
+          out.push(created);
+        }
+      }
+      return { data: out, error: null, count: out.length };
     }
     if (this.mode === "update") {
       const hits = this.rows.filter((r) => matches(r, this.filters));
@@ -168,7 +201,9 @@ class Query implements PromiseLike<{ data: any; error: any; count?: number }> {
       );
     }
     const total = data.length;
-    if (this.limitCount !== null) data = data.slice(0, this.limitCount);
+    if (this.limitCount !== null) {
+      data = data.slice(this.rangeStart, this.rangeStart + this.limitCount);
+    }
     return { data, error: null, count: total };
   }
 

@@ -23,6 +23,8 @@ export type GatewayBillStatus = {
   reference: string;
   status: SettleStatus | null;
   amount: number | null;
+  currency?: string | null;
+  refunded?: boolean;
   transactionId: string | null;
   raw: Record<string, unknown>;
 };

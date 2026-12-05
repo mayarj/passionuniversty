@@ -70,7 +70,7 @@ not be called with `fetch`.
   service key is never used.
 - Field names are camelCase.
 - A National ID value is never returned; only the boolean `nationalIdOnFile`.
-- Online card payment is frozen; only on-site (cash/transfer) declaration exists.
+- Online payment (ShamCash) is live behind `FEATURE_FLAGS.onlinePayments`; see [mobile/08-online-payments-shamcash.md](./mobile/08-online-payments-shamcash.md). On-site (cash/transfer) declaration also exists.
 
 ---
 
@@ -239,8 +239,8 @@ the dashboard.
 
 ### POST `/api/mobile/v1/payments/onsite`
 **Purpose:** declare a cash or bank-transfer payment. This is an attestation
-only — finance must confirm it before the balance changes. Card payment is
-frozen platform-wide.
+only — finance must confirm it before the balance changes. Online ShamCash
+checkout is a separate flow (`/payments/checkout`).
 **Body:** `{ "invoiceId": "uuid", "amount": 250000, "method": "cash" | "bank_transfer", "reference": "≤200 chars"? }`
 **Response `data`:** the pending declaration record.
 
@@ -266,8 +266,10 @@ assignment is closed or not the caller's course.
 **Response:** `{ "ok": true, "data": { "tick", "correlationId", "results": [ … ] } }` — HTTP 500 if any job failed, 401 without the secret.
 
 ### POST `/api/public/payments/shamcash`
-**Purpose:** payment-gateway settlement webhook. **Currently frozen** — answers
-`503 { "ok": false, "error": "provider_disabled" }` before touching the database.
+**Purpose:** payment-gateway settlement webhook. **Live** while
+`FEATURE_FLAGS.onlinePayments` is `true` (current setting); with the flag off it
+answers `503 { "ok": false, "error": "provider_disabled" }` before touching the database.
+Request format details: [08-payments-shamcash.md](./08-payments-shamcash.md).
 **Headers when live:** `x-shamcash-signature` (hex HMAC-SHA256 of `<timestamp>.<raw body>`), `x-shamcash-timestamp` (unix seconds, freshness-checked).
 **Body:** `{ "event_id", "transaction_ref", "status", "amount", "currency", "failure_reason" }`
 **Responses:** 200 `{ ok: true, result }` · 200 `{ ok: true, duplicate: true }` (replay) · 400 `invalid_body` / `unknown_status` · 401 `invalid_signature` · 500 `settlement_failed` · 503 `provider_disabled` / `not_configured`.
@@ -297,7 +299,6 @@ service. Called by the platform, not by the app.
 - No endpoint returns or accepts a plain National ID value; reveals are
   server-side and audited.
 - No endpoint uses the privileged service key on behalf of a mobile caller.
-- No online card-payment endpoint while the gateway is frozen.
 - No staff queues, grading writes, or admin actions over the mobile facade —
   those stay in the signed-in web app.
 

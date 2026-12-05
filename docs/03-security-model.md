@@ -6,10 +6,12 @@ convenience. Every restriction that matters is a policy, a trigger, or a
 
 ## 3.1 Authentication
 
-- Email/password plus Google OAuth through the Lovable broker
-  (`lovable.auth.signInWithOAuth`), never raw `signInWithOAuth` for Google.
-  `redirect_uri` is always a full same-origin public URL; the intended
-  destination is stored separately and applied after the session hydrates.
+- Email/password, magic link and password recovery. **No OAuth provider is
+  wired** (verified 2026-12-03: no `signInWithOAuth` call exists). If Google
+  sign-in is added later it must go through the Lovable broker
+  (`lovable.auth.signInWithOAuth`) with a full same-origin public
+  `redirect_uri`, the intended destination stored separately and applied after
+  the session hydrates — see `docs/system-bible/20-auth-pipeline.md` §8.
 - `/auth` handles sign-in, sign-up, and password reset; `/reset-password`
   completes the recovery link. Inputs are validated with Zod +
   `react-hook-form`; action names are snake_case on the wire (a camelCase
@@ -92,7 +94,8 @@ Rules applied consistently across the 76 tables:
 
 ## 3.6 Storage
 
-All four buckets are private: `avatars`, `media`, `private-docs`, `submissions`.
+There are six buckets: `avatars`, `media`, `private-docs`, `submissions`,
+`applicant-docs` and `app-releases`. None is public.
 
 - Access is via signed URLs minted server-side after an authorisation check —
   never a public URL.
@@ -129,7 +132,7 @@ issue/revoke, and CMS publishing.
 | Secret | Used by | Notes |
 | --- | --- | --- |
 | `LOVABLE_API_KEY` | AI assistant via the AI Gateway | Provisioned by the platform; never requested from users |
-| `SHAMCASH_WEBHOOK_SECRET` | ShamCash webhook HMAC | **Not set — integration frozen** |
+| `SHAMCASH_WEBHOOK_SECRET` | ShamCash webhook HMAC | **Required while `onlinePayments` is on (live)** |
 
 Service role key and database password are not retrievable and never appear in
 code, logs, or responses. Secrets are read with `process.env['X']` inside handler

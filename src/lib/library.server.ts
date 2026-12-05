@@ -73,7 +73,10 @@ export async function searchCatalogue(
 
   if (input.search) {
     // Strip PostgREST filter syntax so the term stays a plain search value.
-    const safe = input.search.replace(/[,()*%\\:."']/g, " ").trim().slice(0, 100);
+    const safe = input.search
+      .replace(/[,()*%\\:."']/g, " ")
+      .trim()
+      .slice(0, 100);
     const term = `%${safe}%`;
     query = query.or(
       `title_en.ilike.${term},title_ar.ilike.${term},author.ilike.${term},isbn.ilike.${term}`,

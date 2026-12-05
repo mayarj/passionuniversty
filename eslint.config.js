@@ -26,6 +26,26 @@ export default tseslint.config(
     plugins: {
       "react-hooks": reactHooks,
       "react-refresh": reactRefresh,
+      local: {
+        rules: {
+          "audited-supabase-writes": {
+            meta: { type: "problem" },
+            create(context) {
+              return {
+                "CallExpression > MemberExpression[property.name=/^(insert|upsert|update|delete)$/] > CallExpression > MemberExpression[property.name='from'][object.name='supabase']"(
+                  node,
+                ) {
+                  context.report({
+                    node,
+                    message:
+                      "Route Supabase writes through auditedMutation/useAuditedMutation (src/lib/audited-mutation.ts) so they are recorded in audit_log.",
+                  });
+                },
+              };
+            },
+          },
+        },
+      },
     },
     rules: {
       ...reactHooks.configs.recommended.rules,
@@ -47,17 +67,7 @@ export default tseslint.config(
           ],
         },
       ],
-      "no-restricted-syntax": [
-        "warn",
-        {
-          // Writes should go through auditedMutation/useAuditedMutation so every
-          // change to user-facing data lands in audit_log.
-          selector:
-            "CallExpression > MemberExpression[property.name=/^(insert|upsert|delete)$/] > CallExpression > MemberExpression[property.name='from'][object.name='supabase']",
-          message:
-            "Route Supabase writes through auditedMutation/useAuditedMutation (src/lib/audited-mutation.ts) so they are recorded in audit_log.",
-        },
-      ],
+      "local/audited-supabase-writes": "warn",
 
       "react-refresh/only-export-components": ["warn", { allowConstantExport: true }],
       "@typescript-eslint/no-unused-vars": "off",

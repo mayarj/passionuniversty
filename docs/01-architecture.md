@@ -30,7 +30,7 @@ Postgres (RLS + triggers + SECURITY DEFINER functions)
    |-- Storage buckets: avatars, media, private-docs, submissions (all private)
    +-- Realtime (messaging, live refresh)
 
-External: Lovable AI Gateway (assistant), RAG service (SSE), ShamCash (FROZEN)
+External: Lovable AI Gateway (assistant), RAG service (SSE), ShamCash (live, feature-flagged)
 ```
 
 ## 1.3 Execution model — the rules that prevent whole classes of bugs
@@ -137,6 +137,6 @@ schema, server logic, tests and types alive while every entry point refuses to r
 
 | Flag | State | Gates |
 | --- | --- | --- |
-| `onlinePayments` | **off (frozen)** | `PayInvoiceDialog`, `PaymentAttempts`, `ReconcileButton` on `/fees`; all six payment server functions; the ShamCash webhook route |
+| `onlinePayments` | **on (live)** | `PayInvoiceDialog`, `PaymentAttempts`, `ReconcileButton` on `/fees`; all six payment server functions; the ShamCash webhook route |
 
 See [08 — ShamCash online payments](./08-payments-shamcash.md).

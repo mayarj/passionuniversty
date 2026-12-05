@@ -63,7 +63,7 @@ export const Route = createFileRoute("/_authenticated/knowledge-base")({
   }),
 });
 
-const ACCEPT = ".pdf,.doc,.docx,.txt,.md,.csv,.xlsx,.png,.jpg,.jpeg";
+const ACCEPT = ".txt,.md,.markdown,.csv,.json,.html,.xml";
 const MAX_BYTES = 20 * 1024 * 1024;
 
 function KnowledgeBasePage() {

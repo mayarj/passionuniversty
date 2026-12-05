@@ -3,6 +3,7 @@ import "./lib/error-capture";
 import { consumeLastCapturedError } from "./lib/error-capture";
 import { renderErrorPage } from "./lib/error-page";
 import { guardMobileApiResponse } from "./lib/mobile-router-guard";
+import { applySecurityHeaders } from "./lib/security-headers";
 
 type ServerEntry = {
   fetch: (request: Request, env: unknown, ctx: unknown) => Promise<Response> | Response;
@@ -96,40 +97,6 @@ function applyPublicCacheHeaders(request: Request, response: Response): Response
   });
 }
 
-// Kept intentionally permissive for inline SSR hydration scripts and styles.
-// frame-ancestors (instead of X-Frame-Options: DENY) so the Lovable editor
-// preview keeps working while third-party framing stays blocked.
-const CSP = [
-  "default-src 'self'",
-  "script-src 'self' 'unsafe-inline' 'unsafe-eval'",
-  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-  "font-src 'self' data: https://fonts.gstatic.com",
-  "img-src 'self' data: blob: https:",
-  "connect-src 'self' https: wss:",
-  "media-src 'self' blob: https:",
-  "object-src 'none'",
-  "base-uri 'self'",
-  "form-action 'self'",
-  "frame-ancestors 'self' https://*.lovable.app https://*.lovable.dev https://lovable.dev",
-].join("; ");
-
-function applySecurityHeaders(response: Response): Response {
-  const contentType = response.headers.get("content-type") ?? "";
-  const headers = new Headers(response.headers);
-  headers.set("x-content-type-options", "nosniff");
-  headers.set("referrer-policy", "strict-origin-when-cross-origin");
-  headers.set("strict-transport-security", "max-age=31536000; includeSubDomains");
-  headers.set("permissions-policy", "camera=(self), microphone=(self), geolocation=()");
-  if (contentType.includes("text/html")) {
-    headers.set("content-security-policy", CSP);
-  }
-  return new Response(response.body, {
-    status: response.status,
-    statusText: response.statusText,
-    headers,
-  });
-}
-
 export default {
   async fetch(request: Request, env: unknown, ctx: unknown) {
     try {
@@ -146,10 +113,12 @@ export default {
         return new Response(null, { status: 499, statusText: "Client Closed Request" });
       }
       console.error(error);
-      return new Response(renderErrorPage(), {
-        status: 500,
-        headers: { "content-type": "text/html; charset=utf-8" },
-      });
+      return applySecurityHeaders(
+        new Response(renderErrorPage(), {
+          status: 500,
+          headers: { "content-type": "text/html; charset=utf-8" },
+        }),
+      );
     }
   },
 };

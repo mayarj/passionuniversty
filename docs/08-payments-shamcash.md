@@ -14,9 +14,10 @@ Live. Implemented to the ShamCash E-Payment spec v1.0.0 (2026-06-01). Mobile con
 
 ## Secrets
 `SHAMCASH_AGENT_KEY`, `SHAMCASH_SECRET_KEY` (base64, 32 bytes), `SHAMCASH_BASE_URL`;
-optional `PUBLIC_SITE_URL` (default `https://www.piu-syr.education`). Currently staging
-credentials (`https://dev.shamlogix.tech/services`). Going live = replace the three values
-with production ones and publish.
+optional `PUBLIC_SITE_URL` (default `https://www.piu-syr.education`). **Production
+credentials are configured** (confirmed 2026-12-03); the staging set
+(`https://dev.shamlogix.tech/services`) is used only by tests and verification scripts via
+the `SHAMCASH_TEST_*` variables. `FEATURE_FLAGS.onlinePayments` is `true`.
 
 ## Guarantees
 - Attempts are written only server-side (`authenticated` has SELECT only).

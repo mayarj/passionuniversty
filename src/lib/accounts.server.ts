@@ -119,6 +119,9 @@ export async function applyDecision(actorId: string, input: DecisionInput) {
 
   if (input.approve) {
     const role = (input.role ?? account.requestedRole ?? "student") as AppRole;
+    if (!(APPROVABLE_ROLES as readonly string[]).includes(role)) {
+      throw new Error("role_not_approvable");
+    }
     const department =
       role === "staff" ? (input.department ?? account.department ?? "general") : null;
 

@@ -59,7 +59,7 @@ export type OfficeHourSlot = {
   teacher_name?: string | null;
   booking?: {
     id: string;
-    student_user_id: string;
+    student_user_id: string | null;
     student_name?: string | null;
     topic: string | null;
     status: string;
@@ -327,17 +327,18 @@ export async function listSlots(ctx: Ctx, input: ListSlotsValue): Promise<Office
 
   return slots.map((slot) => {
     const booking = bySlot.get(slot.id);
+    const canSeeBookingDetails =
+      !!booking && (slot.teacher_id === ctx.userId || booking.student_user_id === ctx.userId);
     return {
       ...slot,
       teacher_name: names.get(slot.teacher_id) ?? null,
       booking: booking
         ? {
             id: booking.id,
-            student_user_id: booking.student_user_id,
-            // Only the host and admins reach `mine`; a student never sees this branch.
+            student_user_id: canSeeBookingDetails ? booking.student_user_id : null,
             student_name:
               slot.teacher_id === ctx.userId ? (names.get(booking.student_user_id) ?? null) : null,
-            topic: booking.topic,
+            topic: canSeeBookingDetails ? booking.topic : null,
             status: booking.status,
           }
         : null,
@@ -350,7 +351,16 @@ export async function saveSlot(ctx: Ctx, input: SaveSlotValue) {
     .from("user_roles")
     .select("role")
     .eq("user_id", ctx.userId);
-  const hostRoles = ["teacher", "trainer", "staff", "registrar", "admin", "super_admin", "department_head", "dean"];
+  const hostRoles = [
+    "teacher",
+    "trainer",
+    "staff",
+    "registrar",
+    "admin",
+    "super_admin",
+    "department_head",
+    "dean",
+  ];
   if (!(roles ?? []).some((r: { role: string }) => hostRoles.includes(r.role))) {
     throw new Error("forbidden");
   }

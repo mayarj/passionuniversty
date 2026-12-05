@@ -13,6 +13,7 @@
  */
 import { useMutation, type UseMutationOptions } from "@tanstack/react-query";
 import { recordAudit } from "@/lib/admin.functions";
+import { redact } from "@/lib/redact";
 
 export type AuditOp = "create" | "update" | "delete";
 
@@ -23,6 +24,19 @@ export interface AuditDescriptor {
   /** Row id when known. Resolved after the write when a function is given. */
   entityId?: string | null;
   metadata?: Record<string, unknown> | null;
+}
+
+/**
+ * Strips sensitive keys (password, token, secret, national_id, authorization,
+ * …) and identifier-length digit runs from audit metadata before it leaves the
+ * browser (audit M03). The `audit_log_redact_metadata_trg` trigger applies the
+ * same rule in Postgres; this keeps the values off the wire as well.
+ */
+export function redactAuditMetadata(
+  metadata: Record<string, unknown> | null | undefined,
+): Record<string, unknown> | null {
+  if (metadata == null) return null;
+  return redact(metadata) as Record<string, unknown>;
 }
 
 function actionName(d: AuditDescriptor) {
@@ -63,7 +77,7 @@ export async function auditedMutation<T>(
         action: actionName(descriptor),
         entity: descriptor.entity,
         entityId: entityId ?? null,
-        metadata: descriptor.metadata ?? null,
+        metadata: redactAuditMetadata(descriptor.metadata),
       },
     });
   } catch (error) {

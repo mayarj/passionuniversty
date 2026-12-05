@@ -392,18 +392,23 @@ export const submitExamAttempt = createServerFn({ method: "POST" })
 
     const { data: attempt } = await supabaseAdmin
       .from("exam_attempts")
-      .select("id, exam_id, student_id, submitted_at")
+      .select("id, exam_id, student_id, submitted_at, locked, voided")
       .eq("id", data.attemptId)
       .maybeSingle();
     if (!attempt) throw new Error(ErrorCode.NOT_FOUND);
     await assertOwnStudent(context, attempt.student_id);
     if (attempt.submitted_at) throw new Error("attempt_submitted");
+    if (attempt.locked || attempt.voided) throw new Error("attempt_locked");
 
     const { data: exam } = await supabaseAdmin
       .from("exams")
-      .select("id, grades_released")
+      .select("id, grades_released, ends_at")
       .eq("id", attempt.exam_id)
       .maybeSingle();
+    // Allow a 60s network grace window past exam.ends_at.
+    if (exam?.ends_at && Date.now() > new Date(exam.ends_at).getTime() + 60_000) {
+      throw new Error("exam_closed");
+    }
 
     const { data: paper } = await supabaseAdmin
       .from("exam_attempt_questions")
@@ -453,7 +458,7 @@ export const submitExamAttempt = createServerFn({ method: "POST" })
     }
 
     const submittedAt = new Date().toISOString();
-    const { error: uErr } = await supabaseAdmin
+    const { data: claimedAttempt, error: uErr } = await supabaseAdmin
       .from("exam_attempts")
       .update({
         submitted_at: submittedAt,
@@ -461,8 +466,13 @@ export const submitExamAttempt = createServerFn({ method: "POST" })
         locked: true,
         graded_at: pending === 0 ? submittedAt : null,
       })
-      .eq("id", attempt.id);
+      .eq("id", attempt.id)
+      .is("submitted_at", null)
+      .eq("locked", false)
+      .select("id")
+      .maybeSingle();
     if (uErr) fail(ErrorCode.INTERNAL, uErr);
+    if (!claimedAttempt) throw new Error("attempt_submitted");
 
     // Imported here, not at module scope: this file is client-reachable and the
     // logging sink is server-only.

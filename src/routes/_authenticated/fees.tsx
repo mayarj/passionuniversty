@@ -153,7 +153,7 @@ function invoiceCsvRow(invoice: any): FeesCsvRow {
 function FeesPage() {
   const { t } = useTranslation();
   const { hasAnyRole } = useAuth();
-  const isFinance = hasAnyRole(["staff", "super_admin"]);
+  const isFinance = hasAnyRole(["super_admin", "staff", "finance_staff"]);
 
   return (
     <>
@@ -686,7 +686,11 @@ function InvoiceDetailDialog({ invoiceId, onClose }: { invoiceId: string; onClos
               ) : null}
               <Button
                 variant="destructive"
-                onClick={() => cancel.mutate()}
+                onClick={() => {
+                  if (confirm(`${t("fees.cancel")} (${invoice.invoice_number})?`)) {
+                    cancel.mutate();
+                  }
+                }}
                 disabled={cancel.isPending}
               >
                 {t("fees.cancel")}

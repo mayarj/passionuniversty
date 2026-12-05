@@ -187,16 +187,30 @@ export async function startCheckout(
       .single();
     return { ok: true as const, reused: false as const, attempt: updated ?? reserved };
   } catch (err) {
-    // Bill was not created: close the attempt so it is not mistaken for open.
-    await db
-      .from("payment_attempts")
-      .update({
-        status: "failed",
-        failure_reason: err instanceof GatewayError ? err.code : "gateway_error",
-        settled_at: new Date().toISOString(),
-      })
-      .eq("id", reserved.id)
-      .eq("status", "pending");
+    const code = err instanceof GatewayError ? err.code : "gateway_error";
+    const indeterminate =
+      code === "gateway_unreachable" ||
+      code === "gateway_unavailable" ||
+      code === "gateway_bad_response";
+    if (indeterminate) {
+      // Gateway may have created the bill before timing out; keep pending for reconciliation.
+      await db
+        .from("payment_attempts")
+        .update({ failure_reason: code })
+        .eq("id", reserved.id)
+        .eq("status", "pending");
+    } else {
+      // Deterministic rejection: close the attempt so it is not mistaken for open.
+      await db
+        .from("payment_attempts")
+        .update({
+          status: "failed",
+          failure_reason: code,
+          settled_at: new Date().toISOString(),
+        })
+        .eq("id", reserved.id)
+        .eq("status", "pending");
+    }
     logError({ event: "payments.create_checkout_failed", detail: err });
     return {
       ok: false as const,
@@ -299,21 +313,49 @@ export async function settle(
 
 /**
  * Re-reads the bill from the gateway and settles on a terminal state. Also
- * cross-checks the paid amount against our attempt before recording money.
+ * cross-checks the paid amount and currency against our attempt before recording money.
  */
 export async function verifyAndSettle(providerCode: string, reference: string, source: string) {
   const gateway = gatewayFor(providerCode);
   const db = await admin();
   const { data: attempt } = await db
     .from("payment_attempts")
-    .select("id, amount, status")
+    .select("id, amount, currency, status")
     .eq("provider_code", providerCode)
     .eq("provider_ref", reference)
     .maybeSingle();
   if (!attempt) return { ok: false as const, reason: "attempt_not_found", gatewayStatus: null };
 
   const bill = await gateway.fetchStatus(reference);
+  if (bill.refunded) {
+    logError({
+      event: "payments.gateway_refunded",
+      detail: { reference, source, raw: bill.raw },
+    });
+    await db
+      .from("payment_attempts")
+      .update({ needs_review: true, failure_reason: "gateway_refunded" })
+      .eq("id", attempt.id);
+    return { ok: false as const, reason: "gateway_refunded", gatewayStatus: null };
+  }
   if (!bill.status) return { ok: true as const, reason: "pending", gatewayStatus: null };
+
+  if (
+    bill.status === "succeeded" &&
+    bill.currency &&
+    attempt.currency &&
+    bill.currency.toUpperCase() !== String(attempt.currency).toUpperCase()
+  ) {
+    logError({
+      event: "payments.currency_mismatch",
+      detail: { reference, gateway: bill.currency, ours: attempt.currency },
+    });
+    await db
+      .from("payment_attempts")
+      .update({ needs_review: true, failure_reason: "currency_mismatch" })
+      .eq("id", attempt.id);
+    return { ok: false as const, reason: "currency_mismatch", gatewayStatus: bill.status };
+  }
 
   if (
     bill.status === "succeeded" &&

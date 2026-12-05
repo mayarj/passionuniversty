@@ -17,6 +17,8 @@ export const reportSecurityEvent = createServerFn({ method: "POST" })
     return parsed.data;
   })
   .handler(async ({ data, context }) => {
+    const { enforceRateLimit, RATE_RULES } = await import("@/lib/rate-limit.server");
+    await enforceRateLimit(RATE_RULES.securityEvent, context.userId, { userId: context.userId });
     const { recordSecurityEvent } = await import("@/lib/security-events.server");
     const { clientIpFrom, userAgentFrom } = await import("@/lib/session-binding");
     let request: {

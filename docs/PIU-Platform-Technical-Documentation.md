@@ -3,8 +3,11 @@
 > Generated 2026-08-24. This is the single-source deep reference for the whole
 > platform: codebase, database, security, UI/UX, user flows, pages, functions,
 > and features. It consolidates `docs/system-bible/*`, `docs/01..08-*.md`, and a
-> full static inventory of the repository (83 migrations, 60 route files, 38
-> server-function modules, 386 automated tests — 377 passing).
+> full static inventory of the repository. Inventory figures reconciled with
+> the code on 2026-12-03 (audit M04/M08): 149 SQL migrations in
+> `supabase/migrations/` plus 12 in `drizzle/migrations/` (161 total), 132
+> route files (54 signed-in pages under `_authenticated/`), 54
+> server-function modules, 13 `app_role` values, 6 storage buckets.
 
 ## Table of contents
 
@@ -26,7 +29,7 @@
 One deployed web application for Passion International University: student
 information system (SIS), learning management (LMS), online exams, service
 requests, admissions/intake, finance (invoices + on-site payment attestation;
-online checkout frozen), a bilingual public website with CMS, and an in-house AI
+online ShamCash checkout live behind `FEATURE_FLAGS.onlinePayments`), a bilingual public website with CMS, and an in-house AI
 assistant grounded in a pgvector knowledge base.
 
 It is **not** a microservice fleet. One Vite-built TanStack Start app renders
@@ -43,7 +46,7 @@ Tier 2  Worker (SSR + createServerFn RPC + api routes)
 Tier 3  Postgres (RLS policies, SECURITY DEFINER helpers in `private`, triggers)
         └─ the actual authorization and invariant layer
 Tier 4  External (Auth, Storage buckets, email outbox, Lovable AI Gateway,
-        frozen ShamCash payment gateway)
+        ShamCash payment gateway — live credentials)
 ```
 
 Rule of thumb: **UI checks are cosmetic, Worker checks are the contract,
@@ -89,9 +92,9 @@ helper.
 src/
   routes/                 file-based routes
     index.tsx, about.tsx … public, SSR on
-    _authenticated/       every signed-in surface (~42 pages)
+    _authenticated/       every signed-in surface (54 pages)
     api/rag.$.ts          RAG gateway (in-house engine)
-    api/public/payments/  ShamCash webhook (frozen)
+    api/public/payments/  ShamCash webhook (live, FEATURE_FLAGS.onlinePayments)
   lib/
     *.schemas.ts          Zod, isomorphic (browser + Worker share the rules)
     *.server.ts           server-only logic; may import client.server
@@ -106,7 +109,9 @@ src/
   i18n/                   ar.json (default, RTL), en.json (2,782 lines each)
 e2e/                      Playwright: public.spec, authenticated.spec, journeys.spec
 docs/                     reference docs; docs/system-bible/ = onboarding pack
-supabase/migrations/      83 migrations, full schema history
+supabase/migrations/      149 migrations, main schema history
+drizzle/migrations/       12 further migrations (session revocation, ShamCash
+                          settlement, component marks, storage hardening)
 ```
 
 ### Naming convention that carries real meaning
@@ -487,8 +492,9 @@ All use `createServerFn`. Financial/grade/onsite-payment/MPA mutations use
   trusted from payload); `/knowledge-base*` requires
   `staff|super_admin|teacher|trainer`; injection pre-filter before any model
   call; SSE streaming; conversation ownership re-verified before append.
-- **`/api/public/payments/shamcash`** — frozen: returns
-  `503 {error:"provider_disabled"}` before touching DB/secret. If enabled:
+- **`/api/public/payments/shamcash`** — live while `FEATURE_FLAGS.onlinePayments`
+  is `true` (current setting); with the flag `false` it returns
+  `503 {error:"provider_disabled"}` before touching DB/secret. When enabled it
   requires `SHAMCASH_WEBHOOK_SECRET`, HMAC-SHA256 over `timestamp.rawBody` via
   constant-time compare, fresh-timestamp check, dedupe via
   `payment_webhook_events`, settlement only via `settle_payment_attempt`.
@@ -547,7 +553,10 @@ SECURITY DEFINER functions/triggers, and service-role-only tables.
 
 ### 5.3 RBAC
 
-- Roles live **only** in `user_roles` (never on `profiles`) — 12-role enum.
+- Roles live **only** in `user_roles` (never on `profiles`) — 13-role enum: student, teacher, trainer, staff, company, super_admin,
+  admin, registrar, department_head, dean, student_affairs, exam_board,
+  finance_staff. Each operational role gets its own dashboard without the
+  umbrella `staff` role; `company` is reserved and gets an empty view.
 - **2-role maximum enforced twice**: app layer in `setUserRole`
   (`max_two_roles`) and DB trigger `enforce_max_two_roles()`.
 - Role checks through `private.*` helpers to avoid recursive RLS; `anon`/
@@ -623,12 +632,24 @@ before they reach Postgres — early refusal + audit; the trigger is the truth.
   staff-gated execution anonymizes profile, deletes registry/session/MFA/
   notification/AI/storage data; academic/financial records retained per
   statute; `auth.users` deletion is a manual DBA step.
-- Retention policy (documented, pruning jobs not yet deployed):
-  rate_limit_events 30d, session_fingerprints 90d, notifications 12mo,
-  audit_log 7yr, email_outbox 12mo, admissions files 5yr, finance ≥7yr.
-- Open gaps: no retention enforcement jobs, national IDs not encrypted at rest
-  (RLS/trigger protected), audit metadata redaction rules undefined, no
-  cookie-consent surface.
+- Retention policy: rate_limit_events 30d, session_fingerprints 90d,
+  notifications 12mo, audit_log 7yr, email_outbox 12mo, admissions files 5yr,
+  finance ≥7yr. The telemetry, session, notification and email windows are
+  enforced by the `retention_prune` job on the daily
+  `/api/public/ops/cron?tick=daily` tick (`RETENTION_DAYS` in
+  `src/lib/ops-jobs.server.ts`), under a `job_leases` lease and recorded in
+  `job_runs`. Notifications and email of a subject under an active legal hold
+  are kept; queued email is never pruned. Whether the scheduler is actually
+  calling the tick is an operations check: look for recent `retention_prune`
+  rows in `job_runs`.
+- National IDs are encrypted at the application layer (AES-256-GCM, bound to
+  the row, versioned keys rotated by the `national_id_key_rotation` job); no
+  plaintext column remains. Reads are logged in `national_id_access_log`, and
+  uniqueness is enforced through the keyed hash in `national_id_registry`.
+- Audit metadata is redacted twice: in the browser (`redactAuditMetadata`)
+  and by the `audit_log_redact_metadata_trg` trigger (password, token,
+  secret, national_id, authorization, … and identifier-length digit runs).
+- Open gap: no cookie-consent surface.
 
 ### 5.11 Payments freeze & on-site attestation
 
@@ -775,7 +796,7 @@ hidden until release.
 **(d) Finance** — enrollment auto-bills invoice lines; totals recomputed by
 triggers. Payment: student `declareOnsitePayment` (claim only) → finance queue
 `confirmOnsitePayment`/`rejectOnsitePayment` → receipt PDF (`RCP-YYYY-XXXX`),
-emailable via `emailFeeDocument`. Online ShamCash checkout exists but frozen.
+emailable via `emailFeeDocument`. Online ShamCash checkout is live (`FEATURE_FLAGS.onlinePayments = true`, live credentials).
 
 **(e) Requests/service desk** — single-step `submitRequest` (+ attachment) →
 data-driven FSM (`request_transitions`) with per-stage `canActOnStage`,
@@ -817,7 +838,7 @@ BOM-prefixed for Excel/Arabic, everything logged to `fee_export_log`),
 | Timetable + rooms (app-level conflict detection) | Live |
 | Requests FSM + support desk + SLAs | Live |
 | Invoices, on-site payment attestation, receipts, exports | Live |
-| ShamCash online checkout | **Frozen** (feature flag) |
+| ShamCash online checkout | **Live** (feature flag on, live credentials) |
 | CMS blocks + media library + public site | Live |
 | AI assistant (in-house RAG, pgvector, streaming) | Live |
 | Knowledge-base management | Live |
@@ -836,12 +857,14 @@ BOM-prefixed for Excel/Arabic, everything logged to `fee_export_log`),
   Playwright e2e: public, authenticated, journeys.
 - **CI**: `.github/workflows/ci.yml` — lint, typecheck (incl.
   `check-workflow-nulls.sh` strict-null gate), unit tests.
-- **Observability**: audit_log + security-audit dashboard; no APM/alerting/
-  correlation ids — a broken policy grant can fail silently (known SPOF).
-- **Open gaps**: retention pruning jobs not deployed; national IDs unencrypted
-  at rest; no OAuth providers wired; video has no CDN/adaptive streaming;
-  room-schedule conflicts enforced in app code only; no DB-level authorization
-  test harness (policies verified via live RLS test scripts instead).
-- **Reference docs**: `docs/01-architecture.md` … `docs/08-payments-shamcash-
-  frozen.md` (per-domain source of truth) and `docs/system-bible/` (13-chapter
+- **Observability**: audit_log + security-audit dashboard, `x-correlation-id`
+  propagated into server logs, `job_runs` and `audit_log`, and ops alerting
+  from the cron jobs; no third-party APM.
+- **Open gaps**: no OAuth providers wired; video has no CDN/adaptive
+  streaming (out of contract). Room-schedule conflicts are enforced in both
+  app code and the `room_schedules_conflict_guard` trigger. The DB-level
+  authorization suite (`src/lib/db-authz.live.test.ts`, 12 tests) only runs
+  with `RUN_DB_AUTHZ=1` and live credentials; otherwise its tests report as
+  skipped.
+- **Reference docs**: `docs/01-architecture.md` … `docs/08-payments-shamcash.md` (per-domain source of truth) and `docs/system-bible/` (13-chapter
   onboarding pack with runbooks and a 4-week study plan).

@@ -32,8 +32,15 @@ interface ActionDefinition {
 const ACTIONS: Record<MpaActionKey, ActionDefinition> = {
   "role.bulk_grant": {
     roles: ["super_admin"],
-    execute: async (admin, payload) => {
+    execute: async (admin, payload, approverId) => {
       const { userIds, role } = MpaPayloads["role.bulk_grant"].parse(payload);
+      if (role === "super_admin" || role === "admin") {
+        const { isFounderEmail } = await import("@/lib/roles");
+        const { data: approver } = await admin.auth.admin.getUserById(approverId);
+        if (!isFounderEmail(approver?.user?.email)) {
+          throw new Error(ErrorCode.FORBIDDEN);
+        }
+      }
       const { error } = await admin.from("user_roles").upsert(
         userIds.map((user_id) => ({ user_id, role: role as never })),
         { onConflict: "user_id,role" },
@@ -45,17 +52,19 @@ const ACTIONS: Record<MpaActionKey, ActionDefinition> = {
   "grades.release_final": {
     roles: ["super_admin", "registrar", "exam_board"],
     execute: async (admin, payload) => {
-      const { courseId, released } = MpaPayloads["grades.release_final"].parse(payload);
-      const { error } = await admin
+      const { courseId, termId, released } = MpaPayloads["grades.release_final"].parse(payload);
+      let query = admin
         .from("enrollments")
         .update({ final_released: released })
         .eq("course_id", courseId);
+      if (termId) query = query.eq("term_id", termId);
+      const { error } = await query;
       if (error) fail(ErrorCode.INTERNAL, error);
       if (released) {
         const { notifyFinalRelease } = await import("@/lib/grade-release.server");
         await notifyFinalRelease(courseId);
       }
-      return { courseId, released };
+      return { courseId, termId: termId ?? null, released };
     },
   },
   "invoice.cancel": {
@@ -223,12 +232,25 @@ export async function decideAction(
     .single();
   if (claimError || !claimed) fail(ErrorCode.INVALID_INPUT, claimError);
 
-  const result = await ACTIONS[key].execute(
-    db,
-    request.mutation_payload,
-    approverId,
-    request.initiator_id,
-  );
+  let result: unknown;
+  try {
+    result = await ACTIONS[key].execute(
+      db,
+      request.mutation_payload,
+      approverId,
+      request.initiator_id,
+    );
+  } catch (err) {
+    // Release the claim so a transient execution error does not leave the request
+    // permanently stuck in `approved` with `executed_at = null`.
+    await db
+      .from("approval_requests")
+      .update({ status: "pending", approver_id: null, decision_note: null })
+      .eq("id", requestId)
+      .eq("status", "approved")
+      .is("executed_at", null);
+    throw err;
+  }
 
   const { data: executed } = await db
     .from("approval_requests")

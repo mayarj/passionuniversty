@@ -17,9 +17,11 @@ export const Route = createFileRoute("/reset-password")({
   head: () => ({
     meta: [
       { title: "Reset password | PIU Syria" },
+      // Token-bearing utility page: never indexed (audit M06).
+      { name: "robots", content: "noindex, nofollow" },
       {
         name: "description",
-        content: "Choose a new password for your Private International University portal account.",
+        content: "Choose a new password for your Passion International University portal account.",
       },
       { property: "og:title", content: "Reset password | PIU Syria" },
       {

@@ -14,7 +14,16 @@ import { gpa } from "@/lib/grading";
 import { isTeachingRole } from "@/lib/roles";
 
 export type DashboardRole =
-  "student" | "teacher" | "registrar" | "dean" | "department_head" | "staff";
+  | "student"
+  | "teacher"
+  | "registrar"
+  | "dean"
+  | "department_head"
+  | "staff"
+  | "finance_staff"
+  | "exam_board"
+  | "student_affairs"
+  | "company";
 
 export type Widget = {
   type: string;
@@ -42,9 +51,20 @@ const PRIORITY: DashboardRole[] = [
   "dean",
   "department_head",
   "staff",
+  "student_affairs",
+  "finance_staff",
+  "exam_board",
   "teacher",
   "student",
+  "company",
 ];
+
+/**
+ * Operational desks that work through the Requests FSM. Each gets its own
+ * dashboard without needing the umbrella `staff` role (audit H05). They are
+ * built only from the caller's RLS-scoped client, never the service role.
+ */
+const DESK_ROLES = ["student_affairs", "finance_staff", "exam_board"] as const;
 
 /** Highest-privilege dashboard the user's roles entitle them to. */
 export function resolveRole(roles: string[], requested?: string | null): DashboardRole {
@@ -56,12 +76,17 @@ export function resolveRole(roles: string[], requested?: string | null): Dashboa
 
 export function dashboardRolesFor(roles: string[]): DashboardRole[] {
   const set = new Set<DashboardRole>();
-  if (roles.includes("super_admin") || roles.includes("registrar")) set.add("registrar");
+  if (roles.includes("super_admin") || roles.includes("admin") || roles.includes("registrar"))
+    set.add("registrar");
   if (roles.includes("dean")) set.add("dean");
   if (roles.includes("department_head")) set.add("department_head");
   if (roles.includes("staff") && !set.has("registrar")) set.add("staff");
   if (isTeachingRole(roles)) set.add("teacher");
+  for (const desk of DESK_ROLES) if (roles.includes(desk)) set.add(desk);
   if (roles.includes("student")) set.add("student");
+  // `company` is reserved for the partner portal: it must never inherit the
+  // student (or staff) view just because it holds no other role.
+  if (roles.includes("company") && set.size === 0) set.add("company");
   if (set.size === 0) set.add("student");
   return PRIORITY.filter((r) => set.has(r));
 }
@@ -462,26 +487,7 @@ async function registrarWidgets(ctx: Ctx, termId: string | null): Promise<Widget
     .slice(0, 8);
 
   const nowMs = Date.now();
-  const stageBuckets = new Map<
-    string,
-    { stage: string; label_ar: string; label_en: string; count: number; overdue: number }
-  >();
-  for (const r of requests.data ?? []) {
-    const def = (stageDefs.data ?? []).find(
-      (d: any) => d.request_type === r.type && d.stage_key === r.current_stage,
-    );
-    const key = r.current_stage;
-    const row = stageBuckets.get(key) ?? {
-      stage: key,
-      label_ar: def?.label_ar ?? key,
-      label_en: def?.label_en ?? key,
-      count: 0,
-      overdue: 0,
-    };
-    row.count += 1;
-    if (r.due_at && new Date(r.due_at).getTime() < nowMs) row.overdue += 1;
-    stageBuckets.set(key, row);
-  }
+  const stageBuckets = approvalsByStage(requests.data ?? [], stageDefs.data ?? [], nowMs);
 
   return [
     widget("kpi_totals", {
@@ -500,11 +506,70 @@ async function registrarWidgets(ctx: Ctx, termId: string | null): Promise<Widget
         .slice(0, 8),
     ),
     widget("at_risk_students", atRisk),
-    widget(
-      "approvals_by_stage",
-      Array.from(stageBuckets.values()).sort((a, b) => b.count - a.count),
-    ),
+    widget("approvals_by_stage", stageBuckets),
     widget("recent_admissions", admissions.data ?? []),
+  ];
+}
+
+/* ------------------------- request queue helpers ------------------------- */
+
+type StageBucket = {
+  stage: string;
+  label_ar: string;
+  label_en: string;
+  count: number;
+  overdue: number;
+};
+
+/** Open requests grouped by their current FSM stage, busiest first. */
+export function approvalsByStage(requests: any[], stageDefs: any[], nowMs: number): StageBucket[] {
+  const stageBuckets = new Map<string, StageBucket>();
+  for (const r of requests) {
+    const def = stageDefs.find(
+      (d: any) => d.request_type === r.type && d.stage_key === r.current_stage,
+    );
+    const key = r.current_stage;
+    const row = stageBuckets.get(key) ?? {
+      stage: key,
+      label_ar: def?.label_ar ?? key,
+      label_en: def?.label_en ?? key,
+      count: 0,
+      overdue: 0,
+    };
+    row.count += 1;
+    if (r.due_at && new Date(r.due_at).getTime() < nowMs) row.overdue += 1;
+    stageBuckets.set(key, row);
+  }
+  return Array.from(stageBuckets.values()).sort((a, b) => b.count - a.count);
+}
+
+/* ---------------- finance / exam board / student affairs ---------------- */
+
+/**
+ * Desk dashboards for operational roles held without `staff`. Only the
+ * caller's RLS client is used, so each desk sees exactly the requests its
+ * stage policies expose — nothing from the campus-wide service-role widgets.
+ */
+async function deskWidgets(ctx: Ctx): Promise<Widget[]> {
+  const [requests, stageDefs] = await Promise.all([
+    ctx.supabase
+      .from("requests")
+      .select("id,type,status,current_stage,due_at")
+      .in("status", ["open", "in_review"]),
+    ctx.supabase
+      .from("request_stage_definitions")
+      .select("request_type,stage_key,label_ar,label_en,position")
+      .order("position"),
+  ]);
+  const nowMs = Date.now();
+  const open = requests.data ?? [];
+  return [
+    widget("desk_queue_summary", {
+      openRequests: open.length,
+      overdueRequests: open.filter((r: any) => r.due_at && new Date(r.due_at).getTime() < nowMs)
+        .length,
+    }),
+    widget("approvals_by_stage", approvalsByStage(open, stageDefs.data ?? [], nowMs)),
   ];
 }
 
@@ -627,7 +692,10 @@ export async function buildDashboard(
   };
 
   let widgets: Widget[];
-  if (role === "student") widgets = await studentWidgets(ctx, termId);
+  if (role === "company") widgets = [widget("no_dashboard_scope", {})];
+  else if (role === "finance_staff" || role === "exam_board" || role === "student_affairs")
+    widgets = await deskWidgets(ctx);
+  else if (role === "student") widgets = await studentWidgets(ctx, termId);
   else if (role === "teacher") widgets = await teacherWidgets(ctx, termId);
   else if (role === "dean" || role === "department_head")
     widgets = [

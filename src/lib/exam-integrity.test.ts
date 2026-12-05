@@ -38,6 +38,10 @@ describe("autoGrade", () => {
     expect(autoGrade("mcq_single", 2, 2, 3)).toBe(3);
     expect(autoGrade("mcq_single", 2, 1, 3)).toBe(0);
     expect(autoGrade("mcq_single", 2, null, 3)).toBe(0);
+    expect(autoGrade("mcq_single", 0, 0, 3)).toBe(3);
+    expect(autoGrade("mcq_single", 0, "", 3)).toBe(0);
+    expect(autoGrade("mcq_single", 0, " ", 3)).toBe(0);
+    expect(autoGrade("mcq_single", 0, false, 3)).toBe(0);
   });
 
   it("scores multiple choice only on an exact set match", () => {
@@ -45,5 +49,7 @@ describe("autoGrade", () => {
     expect(autoGrade("mcq_multi", [0, 2], [0], 4)).toBe(0);
     expect(autoGrade("mcq_multi", [0, 2], [0, 1, 2], 4)).toBe(0);
     expect(autoGrade("mcq_multi", [0, 2], "nope", 4)).toBe(0);
+    expect(autoGrade("mcq_multi", [0], [""], 4)).toBe(0);
+    expect(autoGrade("mcq_multi", [0], [false], 4)).toBe(0);
   });
 });

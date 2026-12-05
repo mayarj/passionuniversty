@@ -53,6 +53,10 @@ export const RETENTION_DAYS = {
   session_fingerprints: 90,
   payment_webhook_events: 365,
   national_id_access_log: 730,
+  // Documented 12-month retention (audit H03). The SQL side skips rows whose
+  // subject is under an active legal hold, and never drops queued email.
+  notifications: 365,
+  email_outbox: 365,
 } as const;
 
 /** Alert cooldown: a standing problem mails operators at most this often. */

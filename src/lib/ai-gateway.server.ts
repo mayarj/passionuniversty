@@ -24,6 +24,7 @@ export async function embedTexts(inputs: string[]): Promise<number[][]> {
   if (inputs.length === 0) return [];
   const res = await fetch(`${GATEWAY}/embeddings`, {
     method: "POST",
+    signal: AbortSignal.timeout(30_000),
     headers: {
       Authorization: `Bearer ${apiKey()}`,
       "Content-Type": "application/json",
@@ -69,9 +70,11 @@ export async function* streamChatCompletion(
   messages: ChatTurn[],
   signal?: AbortSignal,
 ): AsyncGenerator<string> {
+  const timeout = AbortSignal.timeout(60_000);
+  const combinedSignal = signal ? AbortSignal.any([signal, timeout]) : timeout;
   const res = await fetch(`${GATEWAY}/chat/completions`, {
     method: "POST",
-    signal,
+    signal: combinedSignal,
     headers: {
       Authorization: `Bearer ${apiKey()}`,
       "Content-Type": "application/json",

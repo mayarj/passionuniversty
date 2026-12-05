@@ -50,6 +50,6 @@ describe("createAdminAccount", () => {
     const r = await createAdminAccount(d, input);
     expect(r).toMatchObject({ ok: true, userId: "u1", password: "Piu-secretSecret7" });
     expect(d.grantRole).toHaveBeenCalledWith("u1", "admin");
-    expect(JSON.stringify((d.audit as any).mock.calls)).not.toContain("Piu-secretSecret7");
+    expect(JSON.stringify(vi.mocked(d.audit).mock.calls)).not.toContain("Piu-secretSecret7");
   });
 });

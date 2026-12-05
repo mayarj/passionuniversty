@@ -232,54 +232,24 @@ export async function proposeAward(ctx: Ctx, input: ProposeAwardValue) {
   return data;
 }
 
-async function writeWaiverLine(
-  db: any,
-  award: any,
-  programmeName: string,
-  amount: number,
-): Promise<string> {
-  const invoiceId = await invoiceFor(db, award.student_id, award.term_id);
-  if (!invoiceId) fail(ErrorCode.INVALID_INPUT, "no_invoice_for_term");
-  const { data, error } = await db
-    .from("invoice_lines")
-    .insert({
-      invoice_id: invoiceId,
-      description: `Scholarship waiver — ${programmeName}`,
-      quantity: 1,
-      unit_amount: -Math.abs(amount),
-    })
-    .select("id")
-    .single();
-  if (error) fail(ErrorCode.INTERNAL, error);
-  return data.id as string;
-}
-
-async function reverseWaiverLine(db: any, award: any, programmeName: string) {
-  if (!award.invoice_line_id) return;
-  const { data: line } = await db
-    .from("invoice_lines")
-    .select("invoice_id,unit_amount,quantity")
-    .eq("id", award.invoice_line_id)
-    .maybeSingle();
-  if (!line) return;
-  await db.from("invoice_lines").insert({
-    invoice_id: line.invoice_id,
-    description: `Scholarship waiver reversed — ${programmeName}`,
-    quantity: 1,
-    unit_amount: Math.abs(Number(line.unit_amount ?? 0) * Number(line.quantity ?? 1)),
-  });
-}
-
 export async function decideAward(ctx: Ctx, input: DecideAwardValue) {
   await assertRole(ctx, FINANCE_ROLES, "not finance staff");
   const db = await admin();
 
-  const { data: award } = await db
-    .from("scholarship_awards")
-    .select("*")
-    .eq("id", input.awardId)
-    .maybeSingle();
-  if (!award) fail(ErrorCode.NOT_FOUND, "award missing");
+  const { data, error } = await db.rpc("decide_scholarship_award", {
+    _award_id: input.awardId,
+    _decision: input.decision,
+    _actor_id: ctx.userId,
+    _amount: input.amount ?? null,
+    _reason: input.reason ?? null,
+    _overlap_reason: input.overlapReason ?? null,
+  });
+  if (error) {
+    if (error.message?.includes("award_not_found")) fail(ErrorCode.NOT_FOUND, "award missing");
+    fail(ErrorCode.INVALID_INPUT, error.message);
+  }
+
+  const award = data as any;
   const { data: programme } = await db
     .from("scholarship_programmes")
     .select("name_en,name_ar")
@@ -287,46 +257,12 @@ export async function decideAward(ctx: Ctx, input: DecideAwardValue) {
     .maybeSingle();
   const programmeName = programme?.name_en || programme?.name_ar || "Scholarship";
 
-  const patch: Record<string, unknown> = {
-    decided_by: ctx.userId,
-    decided_at: new Date().toISOString(),
-    decision_reason: input.reason ?? award.decision_reason ?? null,
-  };
-  if (input.overlapReason) patch.overlap_reason = input.overlapReason;
-
-  if (input.decision === "approve") {
-    const amount = input.amount ?? Number(award.final_amount ?? award.proposed_amount ?? 0);
-    patch.final_amount = amount;
-    patch.status = "active";
-    if (!award.invoice_line_id && amount > 0) {
-      patch.invoice_line_id = await writeWaiverLine(db, award, programmeName, amount);
-    }
-  } else if (input.decision === "reject") {
-    if (!input.reason) fail(ErrorCode.INVALID_INPUT, "reason_required");
-    patch.status = "rejected";
-  } else if (input.decision === "revoke") {
-    if (!input.reason) fail(ErrorCode.INVALID_INPUT, "reason_required");
-    await reverseWaiverLine(db, award, programmeName);
-    patch.status = "revoked";
-    patch.invoice_line_id = null;
-  } else {
-    patch.status = "ended";
-  }
-
-  const { data, error } = await db
-    .from("scholarship_awards")
-    .update(patch)
-    .eq("id", input.awardId)
-    .select("*")
-    .single();
-  if (error) fail(ErrorCode.INVALID_INPUT, error.message);
-
   await audit(`scholarship.award_${input.decision}`, ctx, input.awardId, {
-    amount: patch.final_amount ?? null,
+    amount: award.final_amount ?? null,
     reason: input.reason ?? null,
   });
   await notifyStudent(db, award.student_id, "Scholarship decision", programmeName, "/fees");
-  return data;
+  return award;
 }
 
 async function notifyStudent(

@@ -44,10 +44,33 @@ export function countsTowardLock(kind: ViolationKind): boolean {
   return severityFor(kind) === "violation";
 }
 
+function parseStrictNumber(v: unknown): number | null {
+  if (typeof v === "number") return Number.isFinite(v) ? v : null;
+  if (typeof v === "string") {
+    const trimmed = v.trim();
+    if (trimmed === "") return null;
+    const n = Number(trimmed);
+    return Number.isFinite(n) ? n : null;
+  }
+  return null;
+}
+
 function sameNumberSet(a: unknown, b: unknown): boolean {
-  const ga = Array.isArray(a) ? [...a].map(Number).sort((x, y) => x - y) : null;
-  const gb = Array.isArray(b) ? [...b].map(Number).sort((x, y) => x - y) : null;
-  if (!ga || !gb || ga.length !== gb.length) return false;
+  if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false;
+  const ga: number[] = [];
+  const gb: number[] = [];
+  for (const item of a) {
+    const n = parseStrictNumber(item);
+    if (n === null) return false;
+    ga.push(n);
+  }
+  for (const item of b) {
+    const n = parseStrictNumber(item);
+    if (n === null) return false;
+    gb.push(n);
+  }
+  ga.sort((x, y) => x - y);
+  gb.sort((x, y) => x - y);
   return ga.every((v, i) => v === gb[i]);
 }
 
@@ -73,8 +96,11 @@ export function autoGrade(
     }
     case "true_false":
       return typeof given === "boolean" && given === correctAnswer ? max : 0;
-    case "mcq_single":
-      return given != null && Number(given) === Number(correctAnswer) ? max : 0;
+    case "mcq_single": {
+      const g = parseStrictNumber(given);
+      const c = parseStrictNumber(correctAnswer);
+      return g !== null && c !== null && g === c ? max : 0;
+    }
     case "mcq_multi":
       return sameNumberSet(given, correctAnswer) ? max : 0;
     default:

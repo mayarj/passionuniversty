@@ -25,7 +25,7 @@ suspicious must be verified against a production build.
 | `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` | server | server-side clients |
 | `SUPABASE_SERVICE_ROLE_KEY` | server | privileged client; not retrievable, never logged |
 | `LOVABLE_API_KEY` | server | AI Gateway; platform-provisioned |
-| `SHAMCASH_WEBHOOK_SECRET` | server | webhook HMAC — **unset; integration frozen** |
+| `SHAMCASH_WEBHOOK_SECRET` | server | webhook HMAC — **required while `onlinePayments` is on** |
 
 Rules: `process.env` reads happen inside handler bodies; secrets never carry a
 `VITE_` prefix; after adding or changing an unprefixed secret the app must be
@@ -34,12 +34,19 @@ published before production picks it up (preview picks it up immediately).
 ## 7.3 Verification suite
 
 ```bash
-bun run test          # Vitest — 136 tests, 13 files
+bun run test          # Vitest — 1,022 tests in 76 files (2026-12-03: 1,010 pass, 12 skipped)
 bunx tsgo --noEmit    # typecheck
 bun run lint          # ESLint (prettier + RTL + no-explicit-any rules)
 bun run test:e2e      # Playwright — e2e/public, authenticated, journeys
 bun run build         # production build (Worker constraints apply)
 ```
+
+**Skipped tests.** All 12 skipped tests are in `src/lib/db-authz.live.test.ts`,
+the live database-authorization suite. It talks to the real Postgres as `anon`
+and as a seeded student, so it only runs with
+`RUN_DB_AUTHZ=1 DB_AUTHZ_STUDENT_EMAIL=… DB_AUTHZ_STUDENT_PASSWORD=…`. Without
+those variables every test in it reports as skipped by design. No other test is
+skipped.
 
 Unit-test coverage concentrates on pure rule engines, because those are where a
 silent wrong answer is most expensive:
@@ -71,6 +78,10 @@ failures surface in CI rather than in production.
 
 ## 7.5 Migrations
 
+- Two migration folders exist: `supabase/migrations/` (149 files) and
+  `drizzle/migrations/` (12 files, including
+  `revoke_user_sessions` and the ShamCash live settlement). New migrations go in
+  `supabase/migrations/`.
 - Schema changes go through the migration tool only; data changes go through the
   insert/update tool. Never mix them.
 - Mandatory order for a new `public` table: `CREATE TABLE` → `GRANT` →
@@ -129,7 +140,7 @@ error), `skipped` (suppressed or missing address). Domain and suppression checks
 are available through the email tooling.
 
 **Payment webhook returns 503.**
-Expected while frozen (`provider_disabled`). If the flag is on, `not_configured`
+Expected only if `onlinePayments` is switched off (`provider_disabled`). With the flag on (current setting), `not_configured`
 means `SHAMCASH_WEBHOOK_SECRET` is absent. See
 [08 — ShamCash online payments](./08-payments-shamcash.md).
 

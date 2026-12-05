@@ -289,6 +289,21 @@ function conflictError(conflicts: Conflict[]): never {
   throw error;
 }
 
+/**
+ * Maps a failed room_schedules write to the same errors the pre-check raises.
+ * 23P01 comes from the `room_schedules_conflict_guard` trigger (a concurrent
+ * write won the race after our pre-check passed); 23514 is a CHECK violation.
+ * Raw Postgres text never reaches the client.
+ */
+export function throwScheduleWriteError(error: { code?: string; message?: string }): never {
+  if (error.code === "23P01") {
+    const kind = /schedule_conflict:(room|instructor|offering)/.exec(error.message ?? "")?.[1];
+    conflictError(kind ? [{ kind: kind as Conflict["kind"] }] : []);
+  }
+  if (error.code === "23514") throw new Error("invalid_time_range");
+  throw error;
+}
+
 /** Conflicts a draft would hit, without writing anything. */
 export async function previewSchedule(ctx: Ctx, input: UpsertScheduleValue) {
   await requireRegistrar(ctx);
@@ -356,7 +371,7 @@ export async function upsertSchedule(ctx: Ctx, input: UpsertScheduleValue) {
     ? ctx.supabase.from("room_schedules").update(payload).eq("id", input.id).select("id").single()
     : ctx.supabase.from("room_schedules").insert(payload).select("id").single();
   const { data, error } = await query;
-  if (error) throw error;
+  if (error) throwScheduleWriteError(error);
 
   await writeAudit(
     ctx,

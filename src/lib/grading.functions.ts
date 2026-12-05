@@ -93,13 +93,22 @@ export const gradeExamAnswer = createServerFn({ method: "POST" })
     const score = (all ?? []).reduce((s, r) => s + Number(r.score ?? 0), 0);
     const max = (all ?? []).reduce((s, r) => s + Number(r.max_score), 0);
 
+    const { data: existingResult } = await supabaseAdmin
+      .from("exam_results")
+      .select("finalized")
+      .eq("attempt_id", data.attemptId)
+      .maybeSingle();
+    if (existingResult?.finalized) {
+      fail(ErrorCode.FORBIDDEN, "result_finalized");
+    }
+
     await supabaseAdmin.from("exam_results").upsert(
       {
         attempt_id: data.attemptId,
         score,
         max_score: max,
-        graded_by: context.userId,
-        graded_at: now,
+        graded_by: pending === 0 ? context.userId : null,
+        graded_at: pending === 0 ? now : null,
       } as never,
       {
         onConflict: "attempt_id",
@@ -242,7 +251,10 @@ export const releaseAssessmentGrades = createServerFn({ method: "POST" })
     return { ok: true };
   });
 
-const CourseInput = z.object({ courseId: z.string().uuid() });
+const CourseInput = z.object({
+  courseId: z.string().uuid(),
+  termId: z.string().uuid().optional(),
+});
 
 type ItemRef = { categoryId: string | null; score: number | null; max: number };
 
@@ -270,10 +282,23 @@ export const recomputeCourseTotals = createServerFn({ method: "POST" })
       .order("position");
     if (!categories || categories.length === 0) return { updated: 0, reason: "no_categories" };
 
-    const { data: enrollments } = await supabaseAdmin
+    // Resolve target term: explicit termId, or the active term so historical terms are never overwritten.
+    let targetTermId = data.termId ?? null;
+    if (!targetTermId) {
+      const { data: activeTerm } = await supabaseAdmin
+        .from("academic_terms")
+        .select("id")
+        .eq("is_active", true)
+        .maybeSingle();
+      targetTermId = activeTerm?.id ?? null;
+    }
+
+    let enrollmentQuery = supabaseAdmin
       .from("enrollments")
-      .select("id, student_id, grade_code, enrollment_marks(enrollment_id)")
+      .select("id, student_id, term_id, grade_code, enrollment_marks(enrollment_id)")
       .eq("course_id", data.courseId);
+    if (targetTermId) enrollmentQuery = enrollmentQuery.eq("term_id", targetTermId);
+    const { data: enrollments } = await enrollmentQuery;
     if (!enrollments || enrollments.length === 0) return { updated: 0, reason: "no_enrollments" };
 
     const { data: exams } = await supabaseAdmin
@@ -322,8 +347,12 @@ export const recomputeCourseTotals = createServerFn({ method: "POST" })
     );
 
     let updated = 0;
+    let skipped = 0;
     for (const en of enrollments) {
-      if (en.enrollment_marks) continue;
+      if (en.enrollment_marks) {
+        skipped += 1;
+        continue;
+      }
       const items: ItemRef[] = [];
 
       for (const a of attempts ?? []) {
@@ -374,13 +403,17 @@ export const recomputeCourseTotals = createServerFn({ method: "POST" })
       action: "grades.recompute",
       entity: "courses",
       entity_id: data.courseId,
-      metadata: { updated } as never,
+      metadata: { updated, skipped, term_id: targetTermId } as never,
     });
 
-    return { updated, reason: null };
+    return { updated, skipped, reason: null };
   });
 
-const FinalReleaseInput = z.object({ courseId: z.string().uuid(), released: z.boolean() });
+const FinalReleaseInput = z.object({
+  courseId: z.string().uuid(),
+  termId: z.string().uuid().optional(),
+  released: z.boolean(),
+});
 
 /**
  * Course-wide final-grade release. Separate from per-assessment release: an
@@ -397,10 +430,22 @@ export const releaseFinalGrades = createServerFn({ method: "POST" })
     await assertGradesCourse(context.userId, data.courseId, context);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
-    const { error } = await supabaseAdmin
+    let targetTermId = data.termId ?? null;
+    if (!targetTermId) {
+      const { data: activeTerm } = await supabaseAdmin
+        .from("academic_terms")
+        .select("id")
+        .eq("is_active", true)
+        .maybeSingle();
+      targetTermId = activeTerm?.id ?? null;
+    }
+
+    let releaseQuery = supabaseAdmin
       .from("enrollments")
       .update({ final_released: data.released })
       .eq("course_id", data.courseId);
+    if (targetTermId) releaseQuery = releaseQuery.eq("term_id", targetTermId);
+    const { error } = await releaseQuery;
     if (error) fail(ErrorCode.INTERNAL, error);
 
     await supabaseAdmin.from("audit_log").insert({
@@ -408,7 +453,7 @@ export const releaseFinalGrades = createServerFn({ method: "POST" })
       action: data.released ? "final_grades.release" : "final_grades.hide",
       entity: "courses",
       entity_id: data.courseId,
-      metadata: { released: data.released } as never,
+      metadata: { released: data.released, term_id: targetTermId } as never,
     });
     if (data.released) {
       const { notifyFinalRelease } = await import("@/lib/grade-release.server");

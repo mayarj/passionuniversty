@@ -20,7 +20,12 @@ export async function rolesOf(ctx: Ctx): Promise<string[]> {
 
 export async function isFinanceStaff(ctx: Ctx): Promise<boolean> {
   const roles = await rolesOf(ctx);
-  return roles.includes("staff") || roles.includes("super_admin") || roles.includes("registrar");
+  return (
+    roles.includes("staff") ||
+    roles.includes("finance_staff") ||
+    roles.includes("super_admin") ||
+    roles.includes("registrar")
+  );
 }
 
 /** Audit rows are service-role only, so they are written with the admin client. */
@@ -57,6 +62,7 @@ async function nextInvoiceNumber(ctx: Ctx): Promise<string> {
 }
 
 export async function createInvoice(ctx: Ctx, input: CreateInvoiceInputValue) {
+  if (!(await isFinanceStaff(ctx))) throw new Error("FORBIDDEN");
   const invoiceNumber = await nextInvoiceNumber(ctx);
 
   const { data: invoice, error } = await ctx.supabase
@@ -85,7 +91,11 @@ export async function createInvoice(ctx: Ctx, input: CreateInvoiceInputValue) {
       unit_amount: l.unitAmount,
     })),
   );
-  if (lineError) throw lineError;
+  if (lineError) {
+    // Compensate: remove the empty draft header so no orphan invoice remains.
+    await ctx.supabase.from("invoices").delete().eq("id", invoice.id);
+    throw lineError;
+  }
 
   await writeAudit(ctx, "invoices.create", "invoices", invoice.id, {
     student_id: input.studentId,
@@ -138,6 +148,29 @@ export async function setInvoiceStatus(
   invoiceId: string,
   status: "issued" | "cancelled",
 ) {
+  if (!(await isFinanceStaff(ctx))) throw new Error("FORBIDDEN");
+  const { data: current, error: readErr } = await ctx.supabase
+    .from("invoices")
+    .select("status, paid_amount")
+    .eq("id", invoiceId)
+    .maybeSingle();
+  if (readErr) throw readErr;
+  if (!current) throw new Error("NOT_FOUND");
+
+  const curStatus = String(current.status ?? "");
+  const paidAmount = Number(current.paid_amount ?? 0);
+  if (status === "issued" && curStatus !== "draft") {
+    throw new Error("invalid_invoice_transition");
+  }
+  if (status === "cancelled") {
+    if (curStatus === "cancelled" || curStatus === "paid") {
+      throw new Error("invalid_invoice_transition");
+    }
+    if (paidAmount > 0) {
+      throw new Error("cannot_cancel_paid_invoice");
+    }
+  }
+
   const patch: Record<string, unknown> = { status };
   if (status === "issued") patch.issued_at = new Date().toISOString();
 

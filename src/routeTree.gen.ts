@@ -18,6 +18,7 @@ import { Route as AdmissionsInfoRouteImport } from './routes/admissions-info'
 import { Route as ApplyRouteImport } from './routes/apply'
 import { Route as AuthRouteImport } from './routes/auth'
 import { Route as ContactRouteImport } from './routes/contact'
+import { Route as ExploreRouteImport } from './routes/explore'
 import { Route as FaqsRouteImport } from './routes/faqs'
 import { Route as LibraryInfoRouteImport } from './routes/library-info'
 import { Route as MRouteRouteImport } from './routes/m/route'
@@ -181,6 +182,11 @@ const AuthRoute = AuthRouteImport.update({
 const ContactRoute = ContactRouteImport.update({
   id: '/contact',
   path: '/contact',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ExploreRoute = ExploreRouteImport.update({
+  id: '/explore',
+  path: '/explore',
   getParentRoute: () => rootRouteImport,
 } as any)
 const FaqsRoute = FaqsRouteImport.update({
@@ -836,6 +842,7 @@ export interface FileRoutesByFullPath {
   '/apply': typeof ApplyRoute
   '/auth': typeof AuthRoute
   '/contact': typeof ContactRoute
+  '/explore': typeof ExploreRoute
   '/faqs': typeof FaqsRoute
   '/library-info': typeof LibraryInfoRoute
   '/news': typeof NewsRoute
@@ -965,6 +972,7 @@ export interface FileRoutesByTo {
   '/apply': typeof ApplyRoute
   '/auth': typeof AuthRoute
   '/contact': typeof ContactRoute
+  '/explore': typeof ExploreRoute
   '/faqs': typeof FaqsRoute
   '/library-info': typeof LibraryInfoRoute
   '/news': typeof NewsRoute
@@ -1092,6 +1100,7 @@ export interface FileRoutesById {
   '/apply': typeof ApplyRoute
   '/auth': typeof AuthRoute
   '/contact': typeof ContactRoute
+  '/explore': typeof ExploreRoute
   '/faqs': typeof FaqsRoute
   '/library-info': typeof LibraryInfoRoute
   '/news': typeof NewsRoute
@@ -1224,6 +1233,7 @@ export interface FileRouteTypes {
     | '/apply'
     | '/auth'
     | '/contact'
+    | '/explore'
     | '/faqs'
     | '/library-info'
     | '/news'
@@ -1353,6 +1363,7 @@ export interface FileRouteTypes {
     | '/apply'
     | '/auth'
     | '/contact'
+    | '/explore'
     | '/faqs'
     | '/library-info'
     | '/news'
@@ -1479,6 +1490,7 @@ export interface FileRouteTypes {
     | '/apply'
     | '/auth'
     | '/contact'
+    | '/explore'
     | '/faqs'
     | '/library-info'
     | '/news'
@@ -1611,6 +1623,7 @@ export interface RootRouteChildren {
   ApplyRoute: typeof ApplyRoute
   AuthRoute: typeof AuthRoute
   ContactRoute: typeof ContactRoute
+  ExploreRoute: typeof ExploreRoute
   FaqsRoute: typeof FaqsRoute
   LibraryInfoRoute: typeof LibraryInfoRoute
   NewsRoute: typeof NewsRoute
@@ -1718,6 +1731,13 @@ declare module '@tanstack/react-router' {
       path: '/contact'
       fullPath: '/contact'
       preLoaderRoute: typeof ContactRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/explore': {
+      id: '/explore'
+      path: '/explore'
+      fullPath: '/explore'
+      preLoaderRoute: typeof ExploreRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/faqs': {
@@ -2881,6 +2901,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApplyRoute: ApplyRoute,
   AuthRoute: AuthRoute,
   ContactRoute: ContactRoute,
+  ExploreRoute: ExploreRoute,
   FaqsRoute: FaqsRoute,
   LibraryInfoRoute: LibraryInfoRoute,
   NewsRoute: NewsRoute,

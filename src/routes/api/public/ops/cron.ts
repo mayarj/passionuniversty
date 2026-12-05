@@ -31,8 +31,11 @@ async function handle(request: Request): Promise<Response> {
 
   const tick = new URL(request.url).searchParams.get("tick") === "daily" ? "daily" : "frequent";
   const { runJobs, FREQUENT_JOBS, DAILY_JOBS } = await import("@/lib/ops-jobs.server");
-  const correlationId =
-    request.headers.get("x-correlation-id") ?? `cron-${tick}-${Date.now().toString(36)}`;
+  const { sanitizeCorrelationId } = await import("@/lib/correlation");
+  const correlationId = sanitizeCorrelationId(
+    request.headers.get("x-correlation-id"),
+    `cron-${tick}-${Date.now().toString(36)}`,
+  );
   const results = await runJobs(tick === "daily" ? DAILY_JOBS : FREQUENT_JOBS, correlationId);
 
   return new Response(JSON.stringify({ ok: true, data: { tick, correlationId, results } }), {

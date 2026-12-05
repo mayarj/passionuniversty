@@ -37,10 +37,18 @@ export async function adminForCorrelation(
   // Bounded: one entry per in-flight correlation id, cleared as ids rotate.
   if (cache.size > 32) cache.clear();
 
+  const isOpaqueSecret = key.startsWith("sb_secret_");
   const client = createClient<Database>(url, key, {
     auth: { persistSession: false, autoRefreshToken: false },
     global: {
       headers: { [CORRELATION_HEADER]: id, apikey: key },
+      fetch: isOpaqueSecret
+        ? (input, init) => {
+            const headers = new Headers(init?.headers);
+            headers.delete("authorization");
+            return fetch(input, { ...init, headers });
+          }
+        : undefined,
     },
   });
   cache.set(id, client);

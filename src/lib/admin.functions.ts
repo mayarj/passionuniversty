@@ -16,6 +16,7 @@ const AppRole = z.enum([
   "staff",
   "trainer",
   "company",
+  "admin",
   "super_admin",
   "registrar",
   "department_head",
@@ -24,6 +25,26 @@ const AppRole = z.enum([
   "exam_board",
   "finance_staff",
 ]);
+
+/** Privileged audit prefixes that may only be emitted by server-side handlers, never client calls. */
+const RESERVED_CLIENT_AUDIT_PREFIXES = [
+  "role.",
+  "roles.",
+  "mpa.",
+  "gdpr.",
+  "admin.",
+  "mfa.",
+  "scholarship.",
+  "payment.",
+  "payments.",
+  "grades.",
+  "final_grades.",
+  "security.",
+  "exam_attempt.",
+  "account.",
+] as const;
+
+const MAX_CLIENT_AUDIT_METADATA_BYTES = 4096;
 
 async function rolesOf(context: Ctx): Promise<string[]> {
   const { data } = await context.supabase
@@ -40,24 +61,42 @@ function parse<T extends z.ZodTypeAny>(schema: T, input: unknown): z.infer<T> {
 }
 
 const AuditInput = z.object({
-  action: z.string().min(1).max(100),
+  action: z
+    .string()
+    .min(1)
+    .max(100)
+    .regex(/^[a-z0-9_]+\.[a-z0-9_]+$/),
   entity: z.string().min(1).max(100),
   entityId: z.string().uuid().nullish(),
   metadata: z.record(z.unknown()).nullish(),
 });
 
-/** Writes an audit entry as the service role (audit_log inserts are locked down). */
+/** Writes a client-initiated audit entry as the service role (audit_log inserts are locked down). */
 export const recordAudit = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((input: unknown) => parse(AuditInput, input))
   .handler(async ({ data, context }) => {
+    const lowerAction = data.action.toLowerCase();
+    if (RESERVED_CLIENT_AUDIT_PREFIXES.some((prefix) => lowerAction.startsWith(prefix))) {
+      deny(ErrorCode.FORBIDDEN, context);
+    }
+
+    const { enforceRateLimit, RATE_RULES } = await import("@/lib/rate-limit.server");
+    await enforceRateLimit(RATE_RULES.recordAudit, context.userId, { userId: context.userId });
+
+    const { redact } = await import("@/lib/redact");
+    const safeMetadata = data.metadata ? (redact(data.metadata) as Record<string, unknown>) : null;
+    if (safeMetadata && JSON.stringify(safeMetadata).length > MAX_CLIENT_AUDIT_METADATA_BYTES) {
+      throw new Error(ErrorCode.INVALID_INPUT);
+    }
+
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { error } = await supabaseAdmin.from("audit_log").insert({
       actor_id: context.userId,
       action: data.action,
       entity: data.entity,
       entity_id: data.entityId ?? null,
-      metadata: (data.metadata ?? null) as never,
+      metadata: safeMetadata as never,
       // Ties the change to the request that caused it, so a user-reported
       // failure can be traced from the error screen to the row that moved.
       correlation_id: correlationIdOf(context),

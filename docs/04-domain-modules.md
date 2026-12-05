@@ -131,8 +131,9 @@ Routes: `/fees`.
   `paid_amount` and the derived invoice status, and issues a `receipt`.
 - Students see their balance, invoices, outstanding amounts, and can download an
   invoice PDF.
-- **Online checkout (ShamCash) is frozen** behind `FEATURE_FLAGS.onlinePayments`.
-  The UI affordances are hidden and the server functions refuse. See
+- **Online checkout (ShamCash) is live** behind `FEATURE_FLAGS.onlinePayments`
+  (currently `true`, live credentials). Setting the flag to `false` hides the UI
+  affordances and makes the server functions refuse. See
   [08 — ShamCash online payments](./08-payments-shamcash.md).
 
 ## 4.9 Rooms and timetable

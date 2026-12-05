@@ -3,6 +3,7 @@ import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { ErrorCode, fail } from "@/lib/server-errors";
 import { deny } from "@/lib/deny";
+import { correlationIdOf } from "@/lib/correlation";
 
 /**
  * MFA lives in Supabase Auth (native TOTP factors, AAL2 assurance level), so
@@ -63,6 +64,7 @@ export const syncMfaState = createServerFn({ method: "POST" })
 
     await supabaseAdmin.from("audit_log").insert({
       actor_id: context.userId,
+      correlation_id: correlationIdOf(context),
       action: enabled ? "mfa.enabled" : "mfa.disabled",
       entity: "profiles",
       entity_id: context.userId,
@@ -94,6 +96,7 @@ export const issueRecoveryCodes = createServerFn({ method: "POST" })
 
     await supabaseAdmin.from("audit_log").insert({
       actor_id: context.userId,
+      correlation_id: correlationIdOf(context),
       action: "mfa.recovery_codes_issued",
       entity: "mfa_recovery_codes",
       entity_id: context.userId,
@@ -127,20 +130,18 @@ export const redeemRecoveryCode = createServerFn({ method: "POST" })
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const hash = await sha256(data.code.trim().toUpperCase());
 
-    const { data: row, error } = await supabaseAdmin
+    // Burn the code in one conditional UPDATE: the `used_at is null` guard is
+    // evaluated under the row lock, so two concurrent redemptions of the same
+    // code cannot both succeed (no select-then-update window).
+    const { data: burned, error } = await supabaseAdmin
       .from("mfa_recovery_codes")
-      .select("id, used_at")
+      .update({ used_at: new Date().toISOString() })
       .eq("user_id", context.userId)
       .eq("code_hash", hash)
       .is("used_at", null)
-      .maybeSingle();
+      .select("id");
     if (error) fail(ErrorCode.INTERNAL, error);
-    if (!row) deny(ErrorCode.FORBIDDEN, context);
-
-    await supabaseAdmin
-      .from("mfa_recovery_codes")
-      .update({ used_at: new Date().toISOString() })
-      .eq("id", row.id);
+    if (!burned || burned.length === 0) deny(ErrorCode.FORBIDDEN, context);
 
     for (const id of await verifiedFactorIds(context.userId)) {
       await supabaseAdmin.auth.admin.mfa.deleteFactor({ userId: context.userId, id });
@@ -149,6 +150,7 @@ export const redeemRecoveryCode = createServerFn({ method: "POST" })
 
     await supabaseAdmin.from("audit_log").insert({
       actor_id: context.userId,
+      correlation_id: correlationIdOf(context),
       action: "mfa.recovery_code_redeemed",
       entity: "mfa_recovery_codes",
       entity_id: context.userId,
@@ -239,6 +241,7 @@ export const startExamAttempt = createServerFn({ method: "POST" })
 
     await supabaseAdmin.from("audit_log").insert({
       actor_id: context.userId,
+      correlation_id: correlationIdOf(context),
       action: "exam_attempt.start",
       entity: "exam_attempts",
       entity_id: created!.id,
@@ -281,6 +284,7 @@ export const unlockExamAttempt = createServerFn({ method: "POST" })
 
     await supabaseAdmin.from("audit_log").insert({
       actor_id: context.userId,
+      correlation_id: correlationIdOf(context),
       action: "exam_attempt.unlock",
       entity: "exam_attempts",
       entity_id: data.attemptId,

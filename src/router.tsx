@@ -22,7 +22,7 @@ export const getRouter = () => {
         gcTime: 10 * 60 * 1000, // 10 minutes
         refetchOnWindowFocus: false,
         refetchOnReconnect: "always",
-        retry: 1,
+        retry: (failureCount, error) => !isDenial(error) && failureCount < 1,
         // A refused read must never render as "no records": escalate denials to
         // the route error boundary, which names the refusal and its reference.
         // Everything else keeps its local empty/error handling.

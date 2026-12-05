@@ -58,6 +58,36 @@ describe("tierForRoles", () => {
     expect(tierForRoles(["teacher"])).toBe("privileged");
     expect(tierForRoles(["super_admin"])).toBe("privileged");
   });
+
+  // Audit H07: every role that can change money, grades or records — `admin`
+  // included — must step up on network drift.
+  it.each([
+    "super_admin",
+    "admin",
+    "staff",
+    "registrar",
+    "finance_staff",
+    "teacher",
+    "trainer",
+    "student_affairs",
+    "exam_board",
+    "department_head",
+    "dean",
+  ])("treats a standalone %s session as privileged and steps it up on IP drift", (role) => {
+    const tier = tierForRoles([role]);
+    expect(tier).toBe("privileged");
+    expect(
+      driftDecision(
+        { ua_hash: "ua", ip_prefix: "10.0.0.0/24", status: "active" },
+        { uaHash: "ua", ipPrefix: "10.9.9.0/24" },
+        tier,
+      ),
+    ).toEqual({ outcome: "step_up", reason: "ip_drift" });
+  });
+
+  it("keeps the reserved company role on the standard tier", () => {
+    expect(tierForRoles(["company"])).toBe("standard");
+  });
 });
 
 describe("driftDecision", () => {

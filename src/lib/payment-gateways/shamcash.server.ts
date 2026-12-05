@@ -3,7 +3,13 @@
  * ShamCash adapter (E-Payment spec v1.0.0). Credentials are server secrets:
  * SHAMCASH_AGENT_KEY, SHAMCASH_SECRET_KEY (base64, 32 bytes), SHAMCASH_BASE_URL.
  */
-import { mapShamCashStatusId, shamCashCurrencyId } from "@/lib/payments";
+import {
+  isSafeCheckoutUrl,
+  isShamCashRefundStatusId,
+  mapShamCashStatusId,
+  shamCashCurrencyCode,
+  shamCashCurrencyId,
+} from "@/lib/payments";
 import { decryptPayload, encryptPayload } from "./shamcash-jwe";
 import { GatewayError, type PaymentGateway } from "./types";
 
@@ -74,6 +80,8 @@ export const shamcashGateway: PaymentGateway = {
   async createCheckout(input) {
     const currencyId = shamCashCurrencyId(input.currency);
     if (!currencyId) throw new GatewayError("unsupported_currency");
+    const { baseUrl } = config();
+    const allowedHost = new URL(baseUrl).hostname;
     const data = await call("createBill", {
       billNo: input.reference,
       amount: Number(input.amount.toFixed(2)),
@@ -83,7 +91,7 @@ export const shamcashGateway: PaymentGateway = {
       note: input.note.slice(0, 200),
     });
     const url = String(data.paymentUrl ?? "");
-    if (!url.startsWith("https://")) throw new GatewayError("gateway_bad_response");
+    if (!isSafeCheckoutUrl(url, allowedHost)) throw new GatewayError("gateway_bad_response");
     return { checkoutUrl: url, raw: { ...data, paymentUrl: undefined } };
   },
 
@@ -93,6 +101,8 @@ export const shamcashGateway: PaymentGateway = {
       reference: String(data.billNo ?? reference),
       status: mapShamCashStatusId(data.statusId),
       amount: data.amount == null ? null : Number(data.amount),
+      currency: shamCashCurrencyCode(data.currencyId),
+      refunded: isShamCashRefundStatusId(data.statusId),
       transactionId: data.tranId == null ? null : String(data.tranId),
       raw: {
         statusId: data.statusId,

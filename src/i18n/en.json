@@ -1996,6 +1996,10 @@
     "atRisk": "At-risk students",
     "failing": "{{count}} failing",
     "approvalsByStage": "Approvals by stage",
+    "actionFees": "Fees",
+    "actionFeeExports": "Fee exports",
+    "actionIdCards": "ID cards",
+    "noDashboardScope": "Your account has no dashboard yet. Use the menu to reach the pages available to you, or contact the administration if you expected more access.",
     "overdueCount": "{{count}} overdue",
     "recentAdmissions": "Recent admissions",
     "programs": "Programs",
@@ -4415,5 +4419,84 @@
     "err_email_exists": "An account with this email already exists. Grant the role from the Users tab.",
     "err_rate_limited": "Limit reached, try again in an hour.",
     "err_failed": "Could not create the account."
+  },
+  "explorer": {
+    "kicker": "University Admission Portal",
+    "title": "Discover Your Academic Program",
+    "subtitle": "Check your eligibility, compare programs and estimated tuition — no account required.",
+    "disclaimer": "Results are indicative and do not constitute final admission; eligibility depends on verified documents and approved admission rules.",
+    "pricingNote": "Estimates are illustrative and may vary by campus, cycle, and official fee schedule.",
+    "formTitle": "Certificate Details",
+    "certificateType": "Certificate Type",
+    "branch": "Branch / Track",
+    "graduationYear": "Graduation Year",
+    "gpa": "GPA (%)",
+    "foreignCertificate": "Foreign / International certificate (equivalency)",
+    "campus": "Campus",
+    "studyMode": "Study Mode",
+    "discount": "Estimated Scholarship / Discount (%)",
+    "eligibleOnly": "Show eligible & conditional only",
+    "resultsTitle": "Available Programs",
+    "resultsCount": "{{count}} matching programs",
+    "sortLabel": "Sort by",
+    "sortMatch": "Best match",
+    "sortCostAsc": "Lowest tuition",
+    "sortCostDesc": "Highest tuition",
+    "compareBtn": "Compare ({{count}})",
+    "compare": "Compare",
+    "compareTitle": "Side-by-Side Program Comparison",
+    "clearCompare": "Clear selection",
+    "applyNow": "Apply Now",
+    "minGpa": "Min. GPA",
+    "creditHours": "Credit Hours",
+    "duration": "Duration",
+    "years": "{{count}} yrs",
+    "feePerCredit": "Est. Fee / Credit",
+    "estTotal": "Est. Total Tuition",
+    "status": {
+      "eligible": "Eligible to Apply",
+      "conditional": "Conditionally Eligible",
+      "ineligible": "Ineligible",
+      "needs_review": "Needs Equivalency Review"
+    },
+    "reasons": {
+      "gpa_below_min": "Required GPA {{required}}% — your current GPA is {{current}}%.",
+      "certificate_not_accepted": "This certificate type is not accepted for this program.",
+      "branch_not_accepted": "This certificate branch is not accepted for this program.",
+      "foreign_equivalency_required": "Foreign certificate requires manual equivalency verification.",
+      "entrance_exam_required": "Requires passing entrance exam: {{exam}}.",
+      "graduation_year_expired": "Certificate exceeds maximum age of {{maxYears}} years.",
+      "registration_closed": "Registration is currently closed for this cycle.",
+      "seats_full": "Seats are currently full (waitlist policy applies)."
+    },
+    "certTypes": {
+      "general_secondary": "General Secondary (High School)",
+      "vocational_secondary": "Vocational Secondary",
+      "technical_institute": "Technical Institute",
+      "foreign_secondary": "Foreign / International Secondary",
+      "bachelor": "Bachelor's Degree",
+      "master": "Master's Degree"
+    },
+    "branches": {
+      "scientific": "Scientific",
+      "literary": "Literary",
+      "commercial": "Commercial",
+      "technical": "Technical",
+      "general": "General"
+    },
+    "campuses": {
+      "all": "All Campuses",
+      "main": "Main Campus",
+      "gulf": "Gulf Branch",
+      "online_hub": "Online Hub"
+    },
+    "modes": {
+      "all": "All Study Modes",
+      "on_campus": "On-Campus",
+      "online": "Online",
+      "blended": "Blended"
+    },
+    "emptyTitle": "No matching programs",
+    "emptyBody": "Try broadening your campus, study mode, or turning off Eligible Only."
   }
 }

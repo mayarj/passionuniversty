@@ -11,6 +11,7 @@
 /** Roles whose sessions can move money, grades, or records. */
 export const PRIVILEGED_ROLES = [
   "super_admin",
+  "admin",
   "staff",
   "registrar",
   "finance_staff",

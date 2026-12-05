@@ -9,13 +9,15 @@ import { RouteError, RouteNotFound } from "@/components/common/RouteError";
 import { authGateState, authRedirectSearch } from "@/lib/auth-redirect";
 
 export const Route = createFileRoute("/_authenticated")({
+  // Every signed-in page inherits this: the portal is never indexed (audit M06).
+  head: () => ({ meta: [{ name: "robots", content: "noindex, nofollow" }] }),
   errorComponent: RouteError,
   notFoundComponent: RouteNotFound,
   component: AuthenticatedLayout,
 });
 
 function AuthenticatedLayout() {
-  const { user, loading, accountStatus } = useAuth();
+  const { user, loading, accountStatus, mfaChallengeRequired } = useAuth();
   const navigate = useNavigate();
   const href = useRouterState({ select: (s) => s.location.href });
   const gate = authGateState(loading, user);
@@ -26,20 +28,36 @@ function AuthenticatedLayout() {
     // layout is still mounted and this effect re-fires with the /auth href —
     // without the guard that second run would navigate again with an empty
     // search (authRedirectSearch rejects /auth loops) and wipe the param.
-    if (gate === "unauthenticated" && !href.startsWith("/auth")) {
+    if (
+      (gate === "unauthenticated" || (gate === "authenticated" && mfaChallengeRequired)) &&
+      !href.startsWith("/auth")
+    ) {
       navigate({ to: "/auth", search: authRedirectSearch(href), replace: true });
     }
-  }, [gate, href, navigate]);
+  }, [gate, mfaChallengeRequired, href, navigate]);
 
   // Accounts awaiting (or refused) approval hold no role, so every gated page
   // would render empty shells. Park them on the status screen instead.
   useEffect(() => {
-    if (gate === "authenticated" && accountStatus && accountStatus !== "approved") {
+    if (
+      gate === "authenticated" &&
+      !mfaChallengeRequired &&
+      accountStatus &&
+      accountStatus !== "approved"
+    ) {
       navigate({ to: "/pending", replace: true });
     }
-  }, [gate, accountStatus, navigate]);
+  }, [gate, mfaChallengeRequired, accountStatus, navigate]);
 
   if (gate !== "authenticated") {
+    return (
+      <div className="flex min-h-dvh items-center justify-center bg-background text-sm text-muted-foreground">
+        …
+      </div>
+    );
+  }
+
+  if (mfaChallengeRequired) {
     return (
       <div className="flex min-h-dvh items-center justify-center bg-background text-sm text-muted-foreground">
         …

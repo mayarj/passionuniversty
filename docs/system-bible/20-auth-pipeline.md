@@ -10,7 +10,7 @@ anything else.
 | `/auth` | `src/routes/auth.tsx` | sign in, magic link, forgot password; `?mode=signup` bounces to `/apply` |
 | `/apply` | `src/routes/apply.tsx` | account creation + admissions wizard (registration is an admissions flow, not a bare form) |
 | `/reset-password` | `src/routes/reset-password.tsx` | recovery landing; sets a new password |
-| `_authenticated` layout | `src/routes/_authenticated/route.tsx` | client-side gate for all 33 signed-in pages |
+| `_authenticated` layout | `src/routes/_authenticated/route.tsx` | client-side gate for all 54 signed-in pages |
 | Account menu | `src/components/layout/AccountMenu.tsx` | session-aware affordance + sign out |
 | MFA | `src/components/auth/MfaChallenge.tsx`, `MfaSettingsCard.tsx`, `src/lib/mfa.functions.ts` | TOTP enrol + challenge |
 | Step-up | `src/components/auth/SessionStepUpDialog.tsx`, `src/lib/session-step-up.ts` | reacts to `forbidden:requires_mfa` from any query/mutation |
@@ -165,7 +165,7 @@ identities map onto the admissions flow that currently owns registration.
 
 - Server-only: `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`,
   `SUPABASE_SERVICE_ROLE_KEY`, `RAG_SERVICE_URL`, `RAG_SERVICE_TOKEN`,
-  `SHAMCASH_*` (frozen), `LOVABLE_API_KEY`. Read **inside** handlers, never at
+  `SHAMCASH_*` (live), `LOVABLE_API_KEY`. Read **inside** handlers, never at
   module scope.
 - Browser-visible: `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`,
   `VITE_RAG_API_URL`/`VITE_RAG_MOCK` (mode switches only — the real RAG origin

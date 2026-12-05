@@ -41,7 +41,7 @@ export const Route = createFileRoute("/m")({
 
 function MobileLayout() {
   const { t } = useTranslation();
-  const { user, loading, accountStatus } = useAuth();
+  const { user, loading, accountStatus, mfaChallengeRequired } = useAuth();
   const navigate = useNavigate();
   const href = useRouterState({ select: (s) => s.location.href });
   const gate = authGateState(loading, user);
@@ -49,18 +49,30 @@ function MobileLayout() {
   const unread = (notifications.data ?? []).filter((n) => !n.readAt).length;
 
   useEffect(() => {
-    if (gate === "unauthenticated" && !href.startsWith("/auth")) {
+    if (
+      (gate === "unauthenticated" || (gate === "authenticated" && mfaChallengeRequired)) &&
+      !href.startsWith("/auth")
+    ) {
       navigate({ to: "/auth", search: authRedirectSearch(href), replace: true });
     }
-  }, [gate, href, navigate]);
+  }, [gate, mfaChallengeRequired, href, navigate]);
 
   useEffect(() => {
-    if (gate === "authenticated" && accountStatus && accountStatus !== "approved") {
+    if (
+      gate === "authenticated" &&
+      !mfaChallengeRequired &&
+      accountStatus &&
+      accountStatus !== "approved"
+    ) {
       navigate({ to: "/pending", replace: true });
     }
-  }, [gate, accountStatus, navigate]);
+  }, [gate, mfaChallengeRequired, accountStatus, navigate]);
 
-  if (gate !== "authenticated" || (accountStatus && accountStatus !== "approved")) {
+  if (
+    gate !== "authenticated" ||
+    mfaChallengeRequired ||
+    (accountStatus && accountStatus !== "approved")
+  ) {
     return (
       <div className="flex min-h-dvh items-center justify-center bg-background text-sm text-muted-foreground">
         …
